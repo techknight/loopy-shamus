@@ -2191,36 +2191,43 @@ static int cmd_speed(void)
 		}
 	}
 
-	// Death holds game time for the measured durations: 905k cycles of
-	// sub_A4BC plus the 87.5k room repaint on the respawn -- ~970 ms in
-	// which no tic may run, with play resuming right after.
+	// Death runs sub_A4BC as 53 animation tics a field apart -- the
+	// measured 905k cycles -- and only then takes the life and respawns
+	// (which itself charges the 87.5k room-paint pause). From contact to
+	// control is ~0.99 s, and the life must not come off early.
 	{
-		int t, ms;
+		int t, ms, before;
 
 		setup_play_with_enemies(0, 21);
 		game.enemies[0][0].x = game.player_x;
 		game.enemies[0][0].y = game.player_y;
+		before = game.lives;
 		t = shamus_game_field(&game, 0, 0, 80);
-		if (t < 1 || game.lives != 2) {
-			printf("FAIL: death tic did not run "
-			       "(tics=%d lives=%d)\n", t, game.lives);
+		if (t < 1 || !(game.sfx & SHAMUS_SFX_DEATH) ||
+		    game.dying != SHAMUS_DEATH_TICS) {
+			printf("FAIL: contact did not start the death "
+			       "animation (tics=%d dying=%d)\n",
+			       t, game.dying);
 			++failures;
 		}
-		t = 0;
-		for (ms = 0; ms < 950; ms += 2)
-			t += shamus_game_field(&game, 0, 0, 2);
-		if (t != 0) {
-			printf("FAIL: %d tics ran during the death pause\n", t);
+		for (ms = 0; ms < 800; ms += 2)
+			shamus_game_field(&game, 0, 0, 2);
+		if (game.lives != before || game.dying == 0) {
+			printf("FAIL: the death resolved early "
+			       "(lives %d, dying %d)\n",
+			       game.lives, game.dying);
 			++failures;
 		}
-		for (ms = 0; ms < 300; ms += 2)
-			t += shamus_game_field(&game, 0, 0, 2);
-		if (t < 1) {
-			printf("FAIL: play did not resume after the pause\n");
+		for (ms = 0; ms < 400; ms += 2)
+			shamus_game_field(&game, 0, 0, 2);
+		if (game.lives != before - 1 || game.dying != 0) {
+			printf("FAIL: the death never resolved "
+			       "(lives %d, dying %d)\n",
+			       game.lives, game.dying);
 			++failures;
 		}
-		printf("death pause held, play resumed with %d tics in the "
-		       "next 300 ms\n", t);
+		printf("death animation held %d tics, then the respawn\n",
+		       SHAMUS_DEATH_TICS);
 	}
 
 	printf("%s\n", failures ? "FAILURES" : "all speed checks passed");

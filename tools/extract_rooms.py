@@ -212,6 +212,20 @@ LAIR_SHADOW_B = 0xB87D
 LAIR_SHADOW_ROWS = 24
 LAIR_SHADOW_DX = 8
 
+# The death balloon, sub_A4BC: three glyphs of 12 rows drawn side by side at
+# (player_x + 8, player_y - 5) -- "OUCH!" in a speech bubble, confirmed
+# against a VICE capture taken mid-animation. Skipped when the player is at
+# x >= $90 ($A4CA: CMP #$90 : BCS), where the balloon would run off the
+# playfield. Like the Lair Shadow's, none of these sit on the eight-byte grid
+# tools/extract_gfx.py walks.
+OUCH_A = 0xB841
+OUCH_B = 0xB84D
+OUCH_C = 0xB859
+OUCH_ROWS = 12
+OUCH_DX = 8
+OUCH_DY = -5
+OUCH_LIMIT = 0x90
+
 # Where it starts, and how hard it is to kill.
 #
 #     $B9D6  LDA #$58 : STA $A2 : STA $A3      ; (88, 88), on every room entry
@@ -807,6 +821,21 @@ def cmd_c(rom):
               % (", ".join("0x%02X" % b
                            for b in rom.slice(addr, LAIR_SHADOW_ROWS)),
                  addr))
+    print("};")
+    print()
+
+    print("// The death balloon, sub_A4BC: three columns of \"OUCH!\" beside")
+    print("// the corpse, skipped when the player is too far right for it to")
+    print("// fit. See tools/extract_rooms.py.")
+    print("#define SHAMUS_OUCH_ROWS %d" % OUCH_ROWS)
+    print("#define SHAMUS_OUCH_DX %d" % OUCH_DX)
+    print("#define SHAMUS_OUCH_DY (%d)" % OUCH_DY)
+    print("#define SHAMUS_OUCH_LIMIT 0x%02X" % OUCH_LIMIT)
+    print("static const uint8_t shamus_ouch[3][SHAMUS_OUCH_ROWS] = {")
+    for addr in (OUCH_A, OUCH_B, OUCH_C):
+        print("\t{ %s }, // $%04X"
+              % (", ".join("0x%02X" % b
+                           for b in rom.slice(addr, OUCH_ROWS)), addr))
     print("};")
     print()
 

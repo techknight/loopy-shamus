@@ -497,9 +497,14 @@ Ported; `shamushost walls` pins the death and `shamushost map` the table.
 
 `sub_A4BC` runs 905k cycles (measured; the same on every setting) before the
 life comes off, and re-entering the room costs another 87.5k of painting.
-The port charges both durations to the speed governor as a pause -- ~0.97 s
-in which no tic runs, pinned by `shamushost speed` -- though the animation's
-own content is still untranscribed; see docs/FIDELITY.md.
+The animation is an "OUCH!" balloon -- three 12-row glyphs at
+`$B841/$B84D/$B859`, drawn at (x+8, y-5) unless the player is past `$90` --
+over a loop that strobes the player figure while feeding the RNG to the
+noise register and a rising index to two oscillators. The port draws the
+balloon, strobes the corpse for `SHAMUS_DEATH_TICS` tics priced to the
+measured total, raises `SHAMUS_SFX_DEATH` for the sound, and charges the
+room paint as a governor pause on the respawn. Pinned by `shamushost speed`;
+the balloon confirmed against a VICE capture mid-animation.
 
 ## Wall colours — `sub_A358` and `sub_A369`
 

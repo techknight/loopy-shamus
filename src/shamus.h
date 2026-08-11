@@ -607,6 +607,10 @@ void shamus_draw_player(shamus_vic_t *vic, int x, int y, unsigned frame,
                         int facing);
 int shamus_player_facing(unsigned input);
 
+// The death balloon, sub_A4BC's "OUCH!" -- see src/room.c. `x`, `y` are the
+// player's; the offsets are applied inside.
+void shamus_draw_ouch(shamus_vic_t *vic, int x, int y);
+
 // One life icon: sub_AA33, glyph $B7BA, no animation. `LDA #$0A` into
 // loc_B5CB is eleven rows, not ten -- see SHAMUS_ENEMY_ROWS.
 #define SHAMUS_LIFE_ROWS 11
@@ -789,6 +793,7 @@ typedef struct {
 #define SHAMUS_SFX_SHOT 0x01   /* $9E, loc_B267 */
 #define SHAMUS_SFX_BOOM 0x02   /* $9B, sub_AC3C */
 #define SHAMUS_SFX_PICKUP 0x04 /* $A1, $B48A and $B502 */
+#define SHAMUS_SFX_DEATH 0x08  /* sub_A4BC's noise burst and rising sweep */
 
 // `selected` is the title's difficulty index, $86 -- 0 Beginner through 3
 // Expert. The enemies' own speed is not this; it comes from the room number.
@@ -835,6 +840,10 @@ extern const uint8_t shamus_title_fields[4];
 // tics/s against fields that can stretch past 60 ms on hardware, so two was
 // at the edge; four leaves the cap for genuine stalls only.
 #define SHAMUS_MAX_TICS_PER_FIELD 4
+
+// How many tics sub_A4BC's death animation runs -- one strobe toggle per
+// field, priced in src/game.c so the total is the measured 905k cycles.
+#define SHAMUS_DEATH_TICS 53
 
 // --------------------------------------------------------------------------
 // Composition

@@ -276,6 +276,24 @@ void shamus_draw_lair_shadow(shamus_vic_t *vic, int x, int y)
 	}
 }
 
+// The death balloon, sub_A4BC: "OUCH!" in a speech bubble, three glyphs of
+// twelve rows side by side starting one cell right of the corpse and five
+// pixels up. The caller skips it when the player is at x >= $90 -- the
+// original's CMP #$90 : BCS, where three more columns would run off the
+// playfield. XOR-drawn like everything else; the room repaint on respawn is
+// what removes it, as sub_A6AA's chargen rebuild did.
+void shamus_draw_ouch(shamus_vic_t *vic, int x, int y)
+{
+	int i, col;
+
+	for (col = 0; col < 3; ++col)
+		for (i = 0; i < SHAMUS_OUCH_ROWS; ++i)
+			shamus_xor_span(vic,
+			                x + SHAMUS_OUCH_DX * (col + 1),
+			                y + SHAMUS_OUCH_DY + i,
+			                shamus_ouch[col][i]);
+}
+
 // sub_A07E. In the Lair the room number is not consulted: the painter
 // overwrites $59 with $21 and draws that record, so the whole level is one
 // room and every exit leads back into it.

@@ -576,23 +576,28 @@ envelope; the late-game 21-26 tics/s segments are the original's own
 $86-forced-to-Expert behaviour after the Shadow dies, which the port also
 carries.
 
-The long passes are reproduced as *durations*: the death pass decomposes
-(tracepoints at $BA52/$B985/$B994) into sub_A4BC's animation at 905k cycles
--- the same on every setting, so it is not $86-paced -- then 87.5k of room
-painting and a normal pass's worth of spawn work. The port charges those two
-numbers to the governor as pause debt: every death holds game time ~0.97 s
-before the next tic (measured 1.02-1.03 s screen-still in a LoopyMSE
-recording, against the original's 1.05-1.09 s death-to-motion), and every
-room entry -- doors included -- carries the original's 86 ms painting beat.
+The long passes are reproduced: the death pass decomposes (tracepoints at
+$BA52/$B985/$B994) into sub_A4BC's animation at 905k cycles -- the same on
+every setting, so it is not $86-paced -- then 87.5k of room painting and a
+normal pass's worth of spawn work. Room entries -- doors included -- charge
+the 86 ms painting beat to the governor as pause debt. The death animation
+is *run* rather than charged: sub_A4BC turned out to be an "OUCH!" speech
+balloon (three 12-row glyphs at $B841/$B84D/$B859, drawn a cell right of
+the corpse and five up, skipped when the player is past x $90 -- and
+occluded wherever a column lands under a wall cell, which the shared-glyph
+screen makes automatic), a strobing player figure, and a noise burst under
+a rising sweep. The port draws the balloon on the death tic, strobes the
+corpse for SHAMUS_DEATH_TICS field-priced tics totalling the measured 905k
+cycles, and only then takes the life -- verified against a VICE capture
+taken mid-animation (`until $a525` after the first natural death;
+tools/vice_ticrate.py's tracepoint told the cycle to stop at).
 
-Two things this pass deliberately did **not** transcribe, recorded here so
-they are not mistaken for oversights: the fitted work constants
-(`SHAMUS_WORK_BASE`/`SHAMUS_WORK_ENEMY` in src/game.c) are a two-point linear
-fit to measured endpoints, not a cycle count of the original's routines; and
-sub_A4BC's death animation itself -- what the screen *shows* during those
-905k cycles -- is still untranscribed. The port holds the respawned room
-where the original holds the death scene; the duration is right, the picture
-during it is an approximation.
+One thing this pass deliberately did **not** transcribe, recorded here so it
+is not mistaken for an oversight: the fitted work constants
+(`SHAMUS_WORK_BASE`/`SHAMUS_WORK_ENEMY` in src/game.c) are a two-point
+linear fit to measured endpoints, not a cycle count of the original's
+routines. The strobe is also a once-a-field approximation of the original's
+~289 Hz XOR churn, which no 60 Hz display can show anyway.
 
 ## The renderer now pays per cell, not per frame
 

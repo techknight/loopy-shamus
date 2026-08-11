@@ -74,6 +74,12 @@ static volatile uint8_t shot_ticks;   /* $9E */
 static volatile uint8_t boom_ticks;   /* $9B */
 static volatile uint8_t pickup_ticks; /* $A1 */
 
+// sub_A4BC's loop writes the RNG to VIC_NOISE and its index to two
+// oscillators, X rising 0..255 -- noise under a rising sweep for the length
+// of the death animation. 450 ticks of the 2 ms clock is that ~0.9 s.
+#define DEATH_TICKS 450
+static volatile uint16_t death_ticks;
+
 static uint8_t cur_note;
 static uint8_t cur_prog;
 
@@ -124,6 +130,11 @@ void LP_SoundBoom(void)
 	// explosions make one noise rather than seven. Same here.
 	if (!boom_ticks)
 		boom_ticks = 3;
+}
+
+void LP_SoundDeath(void)
+{
+	death_ticks = DEATH_TICKS;
 }
 
 static void SetProgram(uint8_t prog)
@@ -285,6 +296,23 @@ void LP_SoundTick(void)
 	LPS_Tick(LP_CLOCK_TICK_MS);
 
 	MusicTick();
+
+	// The death outranks everything: nothing else is audible while
+	// sub_A4BC runs, because nothing else is running.
+	if (death_ticks) {
+		// The sweep rises as the animation's X did: bottom to top
+		// across the duration, the boom program supplying the noise.
+		uint8_t note = (uint8_t)
+		    (SWEEP_TOP - (death_ticks *
+		                  (SWEEP_TOP - SWEEP_BOTTOM)) / DEATH_TICKS);
+
+		SetProgram(LPSND_BOOM_PROG);
+		if (note != cur_note)
+			NoteOn(note);
+		if (--death_ticks == 0)
+			NoteOff();
+		return;
+	}
 
 	// A pickup outranks both: it is the rarest event of the three and the
 	// one carrying information the player cannot get any other way.

@@ -73,6 +73,10 @@ void LP_SoundShot(void);
 void LP_SoundBoom(void);
 void LP_SoundPickup(void);
 
+// sub_A4BC's death sound: a noise burst under a rising sweep, as long as the
+// animation itself (~0.9 s).
+void LP_SoundDeath(void);
+
 // The title theme. Started and stopped by the main loop on the game's state.
 // `speed` is $86, Beginner to Expert: the tempo follows it, because in the
 // original the music player's own delay is what paces the title loop.

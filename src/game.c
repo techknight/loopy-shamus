@@ -39,14 +39,17 @@
 
 #define FLASH_FRAMES 8
 
-// The two long passes, measured the same way as the busy-wait delays
-// (tracepoints at $BA52 / $B985 / $B994 across repeated deaths in VICE):
-// sub_A4BC's death animation runs 905k cycles regardless of setting, and
-// painting a room on entry ($B985-$B994) costs 87.5k. The port performs both
-// instantly, so their *durations* are charged to the governor as pause debt
-// instead -- the screen holds, exactly as long as the original held it.
-// Stored in the accumulator's cycles*1000 units.
-#define SHAMUS_DEATH_PAUSE (905000u * 1000u)
+// The two long passes, measured with tracepoints at $BA52 / $B985 / $B994
+// across repeated deaths in VICE: sub_A4BC's death animation runs 905k
+// cycles regardless of setting, and painting a room on entry ($B985-$B994)
+// costs 87.5k.
+//
+// The room paint is instant here, so its duration is charged to the governor
+// as pause debt (cycles*1000 units, like the accumulator). The death
+// animation is *run* rather than charged: `dying` counts SHAMUS_DEATH_TICS
+// tics (src/shamus.h), each priced at a field's worth of cycles so the
+// strobe lands once a field -- 53 * 17075 = 904,975, the measured total.
+#define SHAMUS_DEATH_TIC_COST 17075u
 #define SHAMUS_ENTRY_PAUSE (87500u * 1000u)
 
 // ---------------------------------------------------------------------------
@@ -1281,6 +1284,11 @@ static unsigned tic_cost_cycles(const shamus_game_t *g)
 	if (g->state == SHAMUS_STATE_TITLE)
 		return shamus_title_fields[g->selected & 3] * SHAMUS_FIELD_CYCLES;
 
+	// A dying tic is a slice of sub_A4BC, priced so the 53 of them come
+	// to its measured 905k cycles -- and so the strobe lands once a field.
+	if (g->dying > 0)
+		return SHAMUS_DEATH_TIC_COST;
+
 	live = 0;
 	for (k = 0; k < SHAMUS_ENEMY_KINDS; k++)
 		for (i = 0; i < SHAMUS_POOL_SIZE; i++)
@@ -1379,6 +1387,36 @@ void shamus_game_update(shamus_game_t *g, unsigned input, uint8_t entropy)
 	}
 
 	g->sfx = 0;
+
+	// sub_A4BC's strobe loop: while `dying` counts down, the room stands
+	// still and only the player is touched -- drawn over and over with
+	// the frame counter running, XOR, so the figure flickers beside the
+	// balloon. When the count runs out, loc_A466's consequence.
+	if (g->dying > 0) {
+		if (g->player_drawn) {
+			draw_player(g);            /* XOR: erase */
+			g->player_drawn = 0;
+		} else {
+			++g->frames;               /* the INC $0C between draws */
+			draw_player(g);
+			g->player_drawn = 1;
+		}
+		if (--g->dying > 0)
+			return;
+
+		// One life off, and $87 wrapping past zero to $FF is what
+		// ends the game -- so three lives means four deaths.
+		g->hits = 0;
+		if (--g->lives < 0) {
+			enter_title(g);     /* $A434: JMP main */
+			return;
+		}
+		shamus_respawn_point(g->room, &g->player_x, &g->player_y);
+		enter_room(g, entropy);
+		g->player_drawn = 1;
+		draw_all(g);
+		return;
+	}
 
 	// Erase everything that was drawn last frame.
 	draw_all(g);
@@ -1501,28 +1539,19 @@ void shamus_game_update(shamus_game_t *g, unsigned input, uint8_t entropy)
 	// kills on contact, and only if the player survived both does the edge
 	// get looked at. A player who steps into a wall on the very pixel that
 	// would have taken them to the next room dies there.
-	if (touches_wall(g, g->player_x, g->player_y) || touches_death(g))
-		g->dying = 1;
-
-	if (g->dying) {
-		// loc_A466. One life off, and $87 wrapping past zero to $FF is
-		// what ends the game -- so three lives means four deaths.
-		//
-		// sub_A4BC, the death animation, runs 905k cycles before any of
-		// it (measured; the same on every setting). The animation itself
-		// is not ported, but its duration is: the governor holds game
-		// time for exactly that long, on the way to the title included.
-		g->pause_acc += SHAMUS_DEATH_PAUSE;
-		g->dying = 0;
-		g->hits = 0;
-		if (--g->lives < 0) {
-			enter_title(g);     /* $A434: JMP main */
-			return;
-		}
-		shamus_respawn_point(g->room, &g->player_x, &g->player_y);
-		enter_room(g, entropy);
+	if (touches_wall(g, g->player_x, g->player_y) || touches_death(g)) {
+		// sub_A4BC begins. The screen was erased at the top of this
+		// tic, so put the scene back -- the original freezes everything
+		// where it stood -- then the balloon, unless the player is too
+		// far right for it to fit ($A4CA: CMP #$90 : BCS). The strobe
+		// itself runs in the dying branch above, one toggle a tic.
 		g->player_drawn = 1;
 		draw_all(g);
+		if (g->player_x < SHAMUS_OUCH_LIMIT)
+			shamus_draw_ouch(&g->vic, g->player_x, g->player_y);
+		g->rush = 0;                    /* $A4C6: STA $9D with 0 */
+		g->dying = SHAMUS_DEATH_TICS;
+		g->sfx |= SHAMUS_SFX_DEATH;
 		return;
 	}
 
