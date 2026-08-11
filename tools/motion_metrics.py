@@ -6,12 +6,13 @@ window capture, or filmed hardware -- so the same numbers can be read off the
 original and the port and compared directly.
 
 The signal: Shamus XOR-erases and redraws every moving object once per game
-tic, so the per-frame pixel-difference energy spikes on frames where a tic
-landed and is near zero between them.  The fundamental of that signal is the
-tic rate.  The wall chevrons step every 4th tic (WALL_ANIM_DIV) and touch far
-more pixels than the sprites, so the spectrum also carries a strong line at
-rate/4 -- seeing both, a factor of four apart, is the internal consistency
-check.
+tic, and the wall chevrons crawl one step per tic too ($BA04 calls sub_A02D
+unconditionally), so the per-frame pixel-difference energy spikes on frames
+where a tic landed and is near zero between them.  The fundamental of that
+signal is the tic rate.  (The subharmonic-comb handling below existed
+because the port itself briefly animated walls every 4th tic; a correct
+capture has no comb, but filmed or emulated captures of older builds do,
+and the handling is harmless when the teeth are absent.)
 
 Subcommands:
     segments <video>            detect edit cuts and fades, list clean spans

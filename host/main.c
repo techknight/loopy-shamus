@@ -927,8 +927,11 @@ static int cmd_lair(void)
 	game.player_y = 66;
 
 	for (i = 0; i < 4000; ++i) {
+		// A leftward player shot now covers 8 px a tic (sub_B301 adds
+		// the table four times), so seed it 8 px right of where it
+		// must land after its first move.
 		shamus_bullet_fire(&game.player_shots,
-		                   game.shadow_x + SHADOW_TEST_DX,
+		                   game.shadow_x + SHADOW_TEST_DX + 8,
 		                   game.shadow_y + SHADOW_TEST_DY - 3, 6);
 		hits_at_death = game.hits;
 		shamus_game_update(&game, 0, (uint8_t) i);
@@ -954,6 +957,28 @@ static int cmd_lair(void)
 		printf("  killed by shot %d of %d -> level %d, room %d, "
 		       "speed %d (Expert)\n", hits_at_death + 1,
 		       SHAMUS_MAX_HITS, game.level, game.room, game.selected);
+	}
+
+	// Running the lives out from here returns to the title, and the title
+	// must offer the difficulty the game was *started* on, not the Expert
+	// the Shadow's death forced -- a deliberate deviation from the
+	// original, which leaves $86 wherever play left it. This game began
+	// on 0.
+	{
+		unsigned f;
+
+		for (f = 0; f < 60000 && game.state != SHAMUS_STATE_TITLE; ++f)
+			shamus_game_update(&game, 0, (uint8_t) f);
+		if (game.state != SHAMUS_STATE_TITLE) {
+			printf("FAIL: lives never ran out\n");
+			++failures;
+		} else if (game.selected != 0) {
+			printf("FAIL: the title offers difficulty %d, wanted "
+			       "the 0 the game started on\n", game.selected);
+			++failures;
+		} else {
+			printf("  game over -> title back at difficulty 0\n");
+		}
 	}
 
 	printf("%s\n", failures ? "FAILURES" : "all Lair checks passed");
@@ -1819,7 +1844,9 @@ static int cmd_roamer(void)
 
 		x0 = game.roam_x;
 		y0 = game.roam_y;
-		shamus_bullet_fire(&game.player_shots, game.roam_x,
+		// The shot covers 8 px a tic leftward; seed it so its first
+		// move lands it on the roamer.
+		shamus_bullet_fire(&game.player_shots, game.roam_x + 8,
 		                   game.roam_y + SHAMUS_ROAM_AIM_DY - 3, 6);
 		shamus_game_update(&game, 0, 2);
 

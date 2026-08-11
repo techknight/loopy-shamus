@@ -33,11 +33,6 @@
 // sub_ADAF fires every eighth frame, and then only about one time in eight.
 #define ENEMY_FIRE_DIV 8
 
-// sub_A02D advances one step per game tic rather than per field; stepping it
-// every frame makes the chevrons crawl visibly faster than the original's.
-#define WALL_ANIM_DIV 4
-
-#define FLASH_FRAMES 8
 
 // The two long passes, measured with tracepoints at $BA52 / $B985 / $B994
 // across repeated deaths in VICE: sub_A4BC's death animation runs 905k
@@ -121,6 +116,28 @@ static void draw_pool(shamus_game_t *g, const shamus_bullets_t *pool)
 	}
 }
 
+// The enemies' shots are not the player's: sub_AE1B draws three thin rows,
+// picking $B83E for the vertical directions and $B83B for the rest. The port
+// drew both pools with the player's eight-row glyphs, which read on hardware
+// as enemies firing player bullets.
+static void draw_enemy_shots(shamus_game_t *g)
+{
+	int i;
+
+	for (i = 0; i < g->enemy_shots.slots; ++i) {
+		const shamus_bullet_t *b = &g->enemy_shots.b[i];
+
+		if (!b->alive)
+			continue;
+		shamus_xor_sprite(&g->vic, b->x, b->y,
+		                  shamus_enemy_shot[
+		                      (b->dir == 0 || b->dir == 4)
+		                          ? SHAMUS_ENEMY_SHOT_VERT
+		                          : SHAMUS_ENEMY_SHOT_SIDE],
+		                  SHAMUS_ENEMY_SHOT_ROWS);
+	}
+}
+
 // State 1..4 selects one of the four frames the game reads from $AC64 with
 // Y = state; shamus_frames_AC65 is that run minus the unused entry 0.
 static void draw_booms(shamus_game_t *g)
@@ -144,7 +161,7 @@ static void draw_all(shamus_game_t *g)
 		draw_player(g);
 	draw_enemies(g);
 	draw_pool(g, &g->player_shots);
-	draw_pool(g, &g->enemy_shots);
+	draw_enemy_shots(g);
 	draw_booms(g);
 
 	// The Shadow is erased and redrawn by its own update (sub_AF3A calls
@@ -349,6 +366,13 @@ static void enter_room(shamus_game_t *g, uint8_t entropy)
 	g->shadow_live = (g->level >= SHAMUS_LEVEL_LAIR);
 	g->shadow_x = SHAMUS_LAIR_SHADOW_X;
 	g->shadow_y = SHAMUS_LAIR_SHADOW_Y;
+
+	// $B9E3: JSR sub_AF15 -- the entry draws the Shadow once, so that
+	// shadow_update's opening XOR call has something to erase. Without
+	// this, that "erase" paints a second Shadow at the spawn point and it
+	// stands there for the rest of the fight. Found on real hardware.
+	if (g->shadow_live)
+		shamus_draw_lair_shadow(&g->vic, g->shadow_x, g->shadow_y);
 
 	// $B9C2-$B9C6 clears the roaming Shadow's three bytes, so its wait
 	// restarts in every room and it never follows the player through a
@@ -1149,6 +1173,13 @@ static void enter_title(shamus_game_t *g)
 	g->frames = 0;
 	g->title_walk = 0;
 
+	// A deliberate deviation: the original leaves $86 wherever play left
+	// it, so killing the Shadow (which forces Expert) hands the *title*
+	// Expert too and the next game starts there. Here the title offers
+	// the difficulty the last game was started on. Requested from
+	// hardware play; the in-game force to Expert is untouched.
+	g->selected = g->selected_at_start;
+
 	/* Credits green, everything else white. */
 	for (i = 0; i < 4; ++i)
 		shamus_colour_run(&g->vic, 0, i * 8, SHAMUS_W,
@@ -1168,6 +1199,7 @@ void shamus_game_init(shamus_game_t *g, int selected)
 	g->difficulty = 0;
 	g->level = SHAMUS_LEVEL_ONE;
 	g->selected = selected & 3;
+	g->selected_at_start = g->selected;
 
 	// $B97D-$B983 starts the player at (10, 66).
 	g->player_x = SHAMUS_START_X;
@@ -1175,7 +1207,6 @@ void shamus_game_init(shamus_game_t *g, int selected)
 	g->last_dir = 0;
 	g->hits = 0;
 	g->frames = 0;
-	g->anim = 0;
 	g->score = 0;
 	g->tic_acc = 0;
 	g->pause_acc = 0;
@@ -1241,6 +1272,7 @@ static void start_play(shamus_game_t *g)
 	g->lives = SHAMUS_LIVES;    /* $B957, and only here */
 	g->level = SHAMUS_LEVEL_ONE;
 	g->score = 0;               /* $B95E, and the high score survives */
+	g->selected_at_start = g->selected;
 	restart_at_room_zero(g, 0);
 }
 
@@ -1521,8 +1553,17 @@ void shamus_game_update(shamus_game_t *g, unsigned input, uint8_t entropy)
 		}
 	}
 
-	shamus_bullets_update(&g->player_shots, &g->vic);
-	shamus_bullets_update(&g->enemy_shots, &g->vic);
+	shamus_player_shots_update(&g->player_shots, &g->vic);
+
+	// $B9F5 moves the enemy shots at the top of the pass and $BA29-$BA37
+	// again near the bottom -- except in room 0 ($59, which the Lair's
+	// painter has overwritten with $21, so the Lair gets both) and on
+	// level one's odd frames. Enemy fire is at its slowest in the first
+	// room and quickens from there.
+	shamus_enemy_shots_update(&g->enemy_shots, &g->vic);
+	if (shamus_room_record(g->level, g->room) != 0 &&
+	    (g->level != SHAMUS_LEVEL_ONE || (g->frames & 1) == 0))
+		shamus_enemy_shots_update(&g->enemy_shots, &g->vic);
 
 	resolve_hits(g);
 	enemy_fire(g, entropy);
@@ -1664,10 +1705,12 @@ void shamus_game_update(shamus_game_t *g, unsigned input, uint8_t entropy)
 	if (g->rush > 0)
 		--g->rush;
 
-	if (++g->anim >= WALL_ANIM_DIV) {
-		g->anim = 0;
-		shamus_animate_walls(&g->vic);
-	}
+	// $BA04, unconditionally: the chevrons crawl one step every pass.
+	// This carried a divider of four for a long time, tuned by eye when
+	// the game ran better than twice too fast -- at the measured tic
+	// rates, every tic is the original's rate, and sub_A02D's listing has
+	// no gate in it.
+	shamus_animate_walls(&g->vic);
 
 	++g->frames;
 

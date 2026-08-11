@@ -226,6 +226,13 @@ OUCH_DX = 8
 OUCH_DY = -5
 OUCH_LIMIT = 0x90
 
+# Enemy shots, sub_AE1B: three rows, two glyphs -- $B83E when the direction
+# is 0 or 4 (straight up or down), $B83B for everything else. Small and thin,
+# nothing like the player's 8-row shots at $B29B's targets.
+ENEMY_SHOT_SIDE_ADDR = 0xB83B
+ENEMY_SHOT_VERT_ADDR = 0xB83E
+ENEMY_SHOT_ROWS = 3
+
 # Where it starts, and how hard it is to kill.
 #
 #     $B9D6  LDA #$58 : STA $A2 : STA $A3      ; (88, 88), on every room entry
@@ -836,6 +843,20 @@ def cmd_c(rom):
         print("\t{ %s }, // $%04X"
               % (", ".join("0x%02X" % b
                            for b in rom.slice(addr, OUCH_ROWS)), addr))
+    print("};")
+    print()
+
+    print("// Enemy shots, sub_AE1B: thin three-row glyphs, one for the")
+    print("// vertical directions (0 and 4) and one for the rest.")
+    print("#define SHAMUS_ENEMY_SHOT_ROWS %d" % ENEMY_SHOT_ROWS)
+    print("#define SHAMUS_ENEMY_SHOT_SIDE 0")
+    print("#define SHAMUS_ENEMY_SHOT_VERT 1")
+    print("static const uint8_t shamus_enemy_shot[2]"
+          "[SHAMUS_ENEMY_SHOT_ROWS] = {")
+    for addr in (ENEMY_SHOT_SIDE_ADDR, ENEMY_SHOT_VERT_ADDR):
+        print("\t{ %s }, // $%04X"
+              % (", ".join("0x%02X" % b
+                           for b in rom.slice(addr, ENEMY_SHOT_ROWS)), addr))
     print("};")
     print()
 

@@ -162,7 +162,20 @@ int shamus_bullet_fire(shamus_bullets_t *pool, int x, int y, int dir)
 	return 0;
 }
 
-void shamus_bullets_update(shamus_bullets_t *pool, const shamus_vic_t *vic)
+// The two pools have two different movers, and they differ in everything:
+// step length, lifetime bounds, and where the wall test looks.
+//
+// sub_B2F8 / sub_B301, the player's three: the velocity table is added FOUR
+// times per axis -- four literal ADCs -- so a cardinal shot covers 8 pixels a
+// tic against the player's 2, and a diagonal 4 on each axis. Each axis is
+// bounds-checked as it lands (sub_B34A: alive while 6 <= v < 166), and the
+// wall test reads ($08,$09), which the mover has just set to (x+4, y+3).
+//
+// The port stepped both pools once by the table, which is why a player could
+// jog alongside their own bullet all the way across a room. Found on real
+// hardware, confirmed in the listing.
+void shamus_player_shots_update(shamus_bullets_t *pool,
+                                const shamus_vic_t *vic)
 {
 	int i;
 
@@ -172,23 +185,54 @@ void shamus_bullets_update(shamus_bullets_t *pool, const shamus_vic_t *vic)
 		if (!b->alive)
 			continue;
 
-		// $AE53-$AE62, the table rather than a step of the unit vector.
+		b->x += 4 * shamus_shot_dx[b->dir];
+		if (b->x < SHAMUS_PLAYER_SHOT_MIN ||
+		    b->x >= SHAMUS_PLAYER_SHOT_MAX) {
+			b->alive = 0;
+			continue;
+		}
+		b->y += 4 * shamus_shot_dy[b->dir];
+		if (b->y < SHAMUS_PLAYER_SHOT_MIN ||
+		    b->y >= SHAMUS_PLAYER_SHOT_MAX) {
+			b->alive = 0;
+			continue;
+		}
+		if (!shamus_point_free(vic, b->x + 4, b->y + 3))
+			b->alive = 0;
+	}
+}
+
+// sub_AE40 / sub_AE4D, the enemies' seven: the table once per call (the main
+// loop calls it twice a pass except in room 0 and on level one's odd frames
+// -- see shamus_game_update), lifetime 5..169 ($AE63-$AE73), and a wall test
+// with a genuine quirk: the JSR at $AE81 reads ($08,$09), which still hold
+// the *pre-move* position the erase left there -- the (x+1, y+1) stored into
+// $40/$41 just above feeds nothing. So an enemy shot dies one step after
+// entering a wall, not on arrival, and that is transcribed rather than
+// tidied.
+void shamus_enemy_shots_update(shamus_bullets_t *pool,
+                               const shamus_vic_t *vic)
+{
+	int i;
+
+	for (i = 0; i < pool->slots; ++i) {
+		shamus_bullet_t *b = &pool->b[i];
+		int old_x, old_y;
+
+		if (!b->alive)
+			continue;
+
+		old_x = b->x;
+		old_y = b->y;
 		b->x += shamus_shot_dx[b->dir];
 		b->y += shamus_shot_dy[b->dir];
 
-		// Lifetime, from $AE63-$AE73: a shot dies once either coordinate
-		// leaves 5..169. That is a tighter box than the playfield -- the
-		// original stops them a few pixels short of the edge rather than
-		// letting them reach it.
 		if (b->x < SHAMUS_SHOT_MIN || b->x >= SHAMUS_SHOT_MAX ||
 		    b->y < SHAMUS_SHOT_MIN || b->y >= SHAMUS_SHOT_MAX) {
 			b->alive = 0;
 			continue;
 		}
-
-		// And on a wall. Note the +1: $AE75 tests the point one pixel
-		// down and right of the shot, not the shot's own origin.
-		if (!shamus_point_free(vic, b->x + 1, b->y + 1))
+		if (!shamus_point_free(vic, old_x, old_y))
 			b->alive = 0;
 	}
 }

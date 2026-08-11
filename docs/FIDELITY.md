@@ -536,6 +536,36 @@ story about the surrounding state is not evidence. The check that would have
 caught it each time takes a minute -- open the routine and see which array it
 walks.
 
+## What the second hardware session found
+
+Five in one report, once the pacing was right enough to judge play by feel.
+The pattern this time: three were port constants tuned by eye back when the
+game ran twice too fast, and the listing had the true numbers all along.
+
+1. **Player shots could not outrun the player.** The port stepped both
+   bullet pools once by the `$B2EE` table. The player's mover (`sub_B301`)
+   adds the table **four times per axis** -- 8 px a tic on the cardinals.
+   The enemies' mover really is 1x, but the loop runs it twice a pass
+   outside room 0. Two movers now, transcribed separately, different
+   bounds and wall-test quirks included; see docs/GAMEPLAY.md.
+2. **Enemies fired player-styled bullets.** `sub_AE1B` draws enemy shots as
+   three thin rows ($B83E vertical, $B83B otherwise); the port drew both
+   pools with the player's eight-row glyphs.
+3. **The walls crawled at a quarter speed.** `WALL_ANIM_DIV 4` was tuned by
+   eye in the 28-tics/s era. `$BA04` calls `sub_A02D` unconditionally every
+   pass and the routine has no gate: the chevrons step every tic. (This
+   also retro-explains the reference video's spectrum, whose strongest line
+   sits at the tic rate because the walls dominate it.)
+4. **A ghost Shadow stood at the Lair's spawn point.** `shadow_update`'s
+   opening XOR call is an *erase* of the previous draw; the port never made
+   the initial draw the original does on entry (`$B9E3: JSR sub_AF15`), so
+   the first "erase" painted a permanent second Shadow.
+5. **The title inherited Expert after a finished game.** Killing the Shadow
+   forces `$86` to 3, and the original leaves it there for the title too.
+   By request the port now restores the difficulty the game was started on
+   when play returns to the title -- a deliberate deviation, recorded in
+   `enter_title`. The in-game force to Expert is untouched.
+
 ## The speed table mistook the title loop for the game loop
 
 The old priority #1 -- "whether Beginner is now the right speed" -- had the

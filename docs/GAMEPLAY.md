@@ -311,12 +311,30 @@ Two tables two bytes apart, which are one ten-byte run:
     $B2EE  FE FF 00 01 02 01 00 FF FE FF
 
 read at `+0` for y and `+2` for x -- a quarter-period sampled twice, the usual
-way of getting sine and cosine out of one table. Cardinals move two pixels a
-frame and diagonals one on each axis, so **diagonal shots are slower**. Nothing
-is normalised.
+way of getting sine and cosine out of one table. Diagonals land one table
+step on each axis against a cardinal's two, so **diagonal shots are slower**.
+Nothing is normalised.
 
-**Ported.** This closes the last stand-in in the bullet code; the port used a
-uniform speed of 3 until `$B2EE` was read.
+The table is shared; the *movers* are not, and they agree on nothing:
+
+- **The player's** (`sub_B2F8`/`sub_B301`, once per pass from `$B9FB`) adds
+  the table **four times per axis** -- four literal ADCs -- so a cardinal
+  player shot covers 8 pixels a tic against the player's own 2. Each axis is
+  bounds-checked as it lands (`sub_B34A`, alive while 6..165), and the wall
+  test reads the just-stored draw position (x+4, y+3).
+- **The enemies'** (`sub_AE40`/`sub_AE4D`) adds it once per call, but the
+  main loop calls it **twice a pass** -- at `$B9F5` and again at
+  `$BA29-$BA37` -- except in room 0 and on level one's odd frames, so enemy
+  fire quickens after the first room. Lifetime 5..169, and its wall test has
+  a genuine quirk: the JSR at `$AE81` reads `$08/$09`, which still hold the
+  *pre-move* position from the erase; the (x+1, y+1) stored into `$40/$41`
+  feeds nothing. An enemy shot dies one step after entering a wall.
+
+**Ported**, both movers separately, quirk included. The port stepped both
+pools once by the table for a long time -- real hardware is what showed a
+player jogging alongside their own bullet. Enemy shots also draw with their
+own glyphs: `sub_AE1B`'s three thin rows ($B83E vertical, $B83B otherwise),
+not the player's eight.
 
 ## Shot lifetime — `$AE63`-`$AE8D`
 

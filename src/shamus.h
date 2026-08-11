@@ -414,10 +414,15 @@ extern const signed char shamus_shot_dy[8];
 // roughly-aligned cases separately.
 int shamus_aim_dir(int from_x, int from_y, int to_x, int to_y);
 
-// A shot dies once either coordinate leaves this range ($AE63-$AE73). Tighter
-// than the playfield: the original stops them short of the edge.
+// An enemy shot dies once either coordinate leaves this range ($AE63-$AE73).
+// Tighter than the playfield: the original stops them short of the edge.
 #define SHAMUS_SHOT_MIN 5
 #define SHAMUS_SHOT_MAX 0xAA   /* 170 */
+
+// The player's shots use a different check, sub_B34A, run per axis as the
+// axis lands: alive while 6 <= v < 166.
+#define SHAMUS_PLAYER_SHOT_MIN 6
+#define SHAMUS_PLAYER_SHOT_MAX 0xA6   /* 166 */
 
 // Twenty shots **into** the Shadow, counted in $A0.
 //
@@ -464,9 +469,15 @@ void shamus_bullets_clear(shamus_bullets_t *pool, int slots);
 // does. Returns zero if every slot is busy -- there is no eviction.
 int shamus_bullet_fire(shamus_bullets_t *pool, int x, int y, int dir);
 
-// Advance every live bullet, killing any that meets a wall. Step lengths come
-// from shamus_shot_dx/dy, so there is no speed parameter to pass any more.
-void shamus_bullets_update(shamus_bullets_t *pool, const shamus_vic_t *vic);
+// Advance every live bullet, killing any that leaves its box or meets a
+// wall. Two movers because the original has two, and they agree on nothing:
+// the player's (sub_B301) adds the velocity table four times per axis, the
+// enemies' (sub_AE4D) once -- see src/bullet.c for the rest of the
+// differences, wall-test quirk included.
+void shamus_player_shots_update(shamus_bullets_t *pool,
+                                const shamus_vic_t *vic);
+void shamus_enemy_shots_update(shamus_bullets_t *pool,
+                               const shamus_vic_t *vic);
 
 // Does a shot at (sx, sy) have the player at (px, py)?
 //
@@ -768,7 +779,6 @@ typedef struct {
 	int player_drawn;
 
 	unsigned frames;
-	int anim;
 	// Which of the three figures is showing, SHAMUS_FACE_*.
 	int player_facing;
 
@@ -782,6 +792,9 @@ typedef struct {
 	int fanfare;       /* tics left of sub_A760's level-complete bonus */
 	int title_walk;    /* $0A on the title: the walking player x */
 	int select_held;   /* $85, sub_AA7E's debounce for the difficulty key */
+	int selected_at_start; /* what `selected` was when play began; the
+	                        * title restores it, a deliberate deviation --
+	                        * see enter_title */
 	unsigned tic_acc;  /* the speed accumulator; see shamus_game_field */
 	unsigned pause_acc; /* pause debt elapsed time pays before buying tics */
 	unsigned sfx;      /* SHAMUS_SFX_* raised this frame */
