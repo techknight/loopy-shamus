@@ -264,6 +264,8 @@ next_room:
 
 // Spawn placement is data-driven, so it can be checked against the data: every
 // point must land inside the playfield, and inside a zone the room permits.
+static shamus_game_t game;
+
 static int cmd_spawn(void)
 {
 	shamus_rng_t rng = { 0, 0 };
@@ -315,6 +317,41 @@ static int cmd_spawn(void)
 		if (got == 0) {
 			printf("FAIL room %d: produced nothing\n", room);
 			++failures;
+		}
+	}
+
+	// The very first spawn after power-on. The RNG accumulator starts at
+	// zero, so if the game-start path ever feeds it a literal zero
+	// entropy again, every roll returns zero and the whole spawn stacks
+	// on one point in room 0's first zone -- which is exactly what real
+	// hardware showed. Start a cold game with a live entropy byte and
+	// require at least two distinct positions.
+	{
+		int k, j, n = 0, distinct = 0;
+		int fx = -1, fy = -1;
+
+		shamus_game_init(&game, 0);
+		shamus_game_update(&game, SHAMUS_IN_FIRE, 0x5A);
+		for (k = 0; k < SHAMUS_ENEMY_KINDS; ++k)
+			for (j = 0; j < game.enemy_count[k]; ++j) {
+				const shamus_enemy_t *e = &game.enemies[k][j];
+
+				if (!e->alive)
+					continue;
+				++n;
+				if (fx < 0) {
+					fx = e->x;
+					fy = e->y;
+				} else if (e->x != fx || e->y != fy) {
+					++distinct;
+				}
+			}
+		if (n >= 2 && distinct == 0) {
+			printf("FAIL: the power-on spawn stacked %d enemies "
+			       "on (%d,%d)\n", n, fx, fy);
+			++failures;
+		} else {
+			printf("power-on spawn: %d enemies, spread out\n", n);
 		}
 	}
 
@@ -425,9 +462,10 @@ static int cmd_overlap(void)
 	return failures ? 1 : 0;
 }
 
-// Drive the whole game loop headlessly. This is what the refactor bought: none
-// of it was reachable from here while the loop lived in platform/lp_main.c.
-static shamus_game_t game;
+// The game instance every suite drives is declared above cmd_spawn, the
+// first to need it. Driving the whole loop headlessly is what the refactor
+// bought: none of it was reachable from here while the loop lived in
+// platform/lp_main.c.
 
 // The title screen's character generator, for diffing against a dump of the
 // original's ($1000-$1FFF).

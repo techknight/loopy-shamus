@@ -1297,13 +1297,22 @@ static void restart_at_room_zero(shamus_game_t *g, uint8_t entropy)
 	draw_all(g);
 }
 
-static void start_play(shamus_game_t *g)
+static void start_play(shamus_game_t *g, uint8_t entropy)
 {
 	g->lives = SHAMUS_LIVES;    /* $B957, and only here */
 	g->level = SHAMUS_LEVEL_ONE;
 	g->score = 0;               /* $B95E, and the high score survives */
 	g->selected_at_start = g->selected;
-	restart_at_room_zero(g, 0);
+
+	// The entropy must be the caller's live byte, not a literal zero.
+	// The RNG is the original's additive accumulator, and at power-on it
+	// holds zero -- with zero entropy on top, every roll returns zero and
+	// the whole first spawn lands stacked on one point in room 0's first
+	// zone. The original cannot get there because its entropy term is a
+	// live VIC_RASTER read inside every roll. Found on real hardware:
+	// only the very first game after power-on, since afterwards the
+	// accumulator carries whatever play left in it.
+	restart_at_room_zero(g, entropy);
 }
 
 // The original paces itself in CPU cycles, so the port does too: each tic is
@@ -1452,7 +1461,7 @@ void shamus_game_update(shamus_game_t *g, unsigned input, uint8_t entropy)
 		}
 
 		if (input & SHAMUS_IN_FIRE) {
-			start_play(g);
+			start_play(g, entropy);
 			return;
 		}
 		draw_title_moving(g);
