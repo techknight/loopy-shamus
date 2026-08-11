@@ -808,9 +808,14 @@ and two otherwise, then two digits for everything after. A number that is zero
 all through falls out at `loc_B0D9` and prints a single `0`, which is why a
 fresh game shows `0` and not nothing.
 
-**Ported**, with the enemy-kill and level-complete awards hooked up; the other
-two pools do not exist in the port yet. The level bonus is added in one step
-rather than counted up, because there is no frame loop here to count it in.
+**Ported**, with the enemy-kill and level-complete awards hooked up. The
+level bonus counts up as the original's does: `sub_A760` measures 3,317,376
+cycles (3.24 s) in VICE, during which the room stands frozen exactly as
+drawn -- a capture mid-fanfare shows the enemies still on screen -- and only
+the score churns. The port runs it as `SHAMUS_FANFARE_STEPS` governor-priced
+tics of `add_score`, whose erase-add-redraw is already `sub_B134`'s shape,
+with `SHAMUS_SFX_FANFARE` carrying the three-oscillator sweep. Pinned by
+`shamushost speed`.
 
 ## Extra Life and Mystery -- `sub_B46A` and `sub_B4C0`
 

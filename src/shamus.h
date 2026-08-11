@@ -779,7 +779,8 @@ typedef struct {
 	// src/game.c.
 	int fire_latch;
 	int lives;
-	int dying;         /* frames left in the death pause */
+	int dying;         /* tics left of sub_A4BC's death animation */
+	int fanfare;       /* tics left of sub_A760's level-complete bonus */
 	int title_walk;    /* $0A on the title: the walking player x */
 	int select_held;   /* $85, sub_AA7E's debounce for the difficulty key */
 	unsigned tic_acc;  /* the speed accumulator; see shamus_game_field */
@@ -794,6 +795,7 @@ typedef struct {
 #define SHAMUS_SFX_BOOM 0x02   /* $9B, sub_AC3C */
 #define SHAMUS_SFX_PICKUP 0x04 /* $A1, $B48A and $B502 */
 #define SHAMUS_SFX_DEATH 0x08  /* sub_A4BC's noise burst and rising sweep */
+#define SHAMUS_SFX_FANFARE 0x10 /* sub_A760's three-oscillator sweep */
 
 // `selected` is the title's difficulty index, $86 -- 0 Beginner through 3
 // Expert. The enemies' own speed is not this; it comes from the room number.
@@ -844,6 +846,10 @@ extern const uint8_t shamus_title_fields[4];
 // How many tics sub_A4BC's death animation runs -- one strobe toggle per
 // field, priced in src/game.c so the total is the measured 905k cycles.
 #define SHAMUS_DEATH_TICS 53
+
+// And sub_A760's level fanfare: the 1280-point bonus counted up in this many
+// steps, priced in src/game.c to its measured 3.24 seconds.
+#define SHAMUS_FANFARE_STEPS 128
 
 // --------------------------------------------------------------------------
 // Composition

@@ -77,6 +77,9 @@ void LP_SoundPickup(void);
 // animation itself (~0.9 s).
 void LP_SoundDeath(void);
 
+// sub_A760's level-complete fanfare, as long as the bonus count-up (~3.2 s).
+void LP_SoundFanfare(void);
+
 // The title theme. Started and stopped by the main loop on the game's state.
 // `speed` is $86, Beginner to Expert: the tempo follows it, because in the
 // original the music player's own delay is what paces the title loop.

@@ -154,6 +154,20 @@ for which see docs/FIDELITY.md.
 where the original plays it: `sub_AAA5` is called from the title loop at `$A970`
 and nowhere else.
 
+## The two long effects
+
+Both are approximations on one MIDI effects channel of things the VIC did
+with three oscillators and a noise register, and both run exactly as long as
+the sequences they accompany:
+
+- **Death** (`sub_A4BC`): the original feeds the RNG to `VIC_NOISE` and a
+  rising index to two oscillators for ~0.9 s. The port plays a rising sweep
+  on the boom program for the same span (`LP_SoundDeath`).
+- **Level fanfare** (`sub_A760`): three oscillators in contrary motion for
+  3.24 s while the bonus counts up. One channel cannot do contrary motion;
+  a rising two-note trill on the pickup program stands in
+  (`LP_SoundFanfare`), and it reads as the tally it is.
+
 **Not reproduced: the decay.** The original ramps the VIC's volume register down
 across each note's four ticks. This synth has no volume control worth the name
 -- CC 7 is ignored and velocity is binary -- so a note here is a flat gate for

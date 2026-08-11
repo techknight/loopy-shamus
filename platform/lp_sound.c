@@ -80,6 +80,13 @@ static volatile uint8_t pickup_ticks; /* $A1 */
 #define DEATH_TICKS 450
 static volatile uint16_t death_ticks;
 
+// sub_A760's fanfare sweeps three oscillators in contrary motion for its
+// measured 3.24 s. One MIDI channel cannot do contrary motion; a rising
+// two-note trill across the span is the approximation, and it reads as the
+// tally it is. 1620 ticks of the 2 ms clock.
+#define FANFARE_TICKS 1620
+static volatile uint16_t fanfare_ticks;
+
 static uint8_t cur_note;
 static uint8_t cur_prog;
 
@@ -135,6 +142,11 @@ void LP_SoundBoom(void)
 void LP_SoundDeath(void)
 {
 	death_ticks = DEATH_TICKS;
+}
+
+void LP_SoundFanfare(void)
+{
+	fanfare_ticks = FANFARE_TICKS;
 }
 
 static void SetProgram(uint8_t prog)
@@ -297,7 +309,27 @@ void LP_SoundTick(void)
 
 	MusicTick();
 
-	// The death outranks everything: nothing else is audible while
+	// The fanfare outranks everything: nothing else is running while
+	// sub_A760 counts the bonus.
+	if (fanfare_ticks) {
+		// A rising trill: the base climbs bottom-to-top across the
+		// span, alternating with a note a fifth up every 32 ms.
+		unsigned gone = FANFARE_TICKS - fanfare_ticks;
+		uint8_t base = (uint8_t)
+		    (SWEEP_BOTTOM + gone * (SWEEP_TOP - 7 - SWEEP_BOTTOM)
+		                    / FANFARE_TICKS);
+		uint8_t note = (uint8_t)
+		    (base + (((gone >> 4) & 1) ? 7 : 0));
+
+		SetProgram(LPSND_PICKUP_PROG);
+		if (note != cur_note)
+			NoteOn(note);
+		if (--fanfare_ticks == 0)
+			NoteOff();
+		return;
+	}
+
+	// The death outranks everything else: nothing else is audible while
 	// sub_A4BC runs, because nothing else is running.
 	if (death_ticks) {
 		// The sweep rises as the animation's X did: bottom to top

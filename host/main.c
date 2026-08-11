@@ -695,6 +695,12 @@ static int cmd_map(void)
 	game.player_y = SHAMUS_EDGE_BOTTOM - 1;
 	shamus_game_update(&game, SHAMUS_IN_DOWN, 2);
 
+	// Crossing starts sub_A760's fanfare; the level does not begin until
+	// the bonus has counted up. Its timing is pinned by `shamushost
+	// speed`; here just run it out.
+	for (i = 0; i < SHAMUS_FANFARE_STEPS && game.fanfare > 0; ++i)
+		shamus_game_update(&game, 0, 2);
+
 	if (game.level == SHAMUS_LEVEL_TWO && game.room == 0 &&
 	    game.player_x == SHAMUS_START_X &&
 	    game.player_y == SHAMUS_START_Y) {
@@ -2228,6 +2234,47 @@ static int cmd_speed(void)
 		}
 		printf("death animation held %d tics, then the respawn\n",
 		       SHAMUS_DEATH_TICS);
+	}
+
+	// The level-complete fanfare: crossing into room $20 freezes play for
+	// sub_A760's measured 3.24 s while the 1280-point bonus counts up,
+	// and only then does level two begin at room 0.
+	{
+		int ms, before_score, before_level;
+
+		setup_play_with_enemies(0, 0);
+		game.room = SHAMUS_ROOM_COUNT - 1;      /* right edge -> $20 */
+		game.player_x = SHAMUS_EDGE_RIGHT;      /* already past it */
+		game.player_y = 0x42;                   /* the door corridor */
+		before_score = game.score;
+		before_level = game.level;
+		shamus_game_update(&game, 0, 2);
+		if (game.fanfare != SHAMUS_FANFARE_STEPS ||
+		    !(game.sfx & SHAMUS_SFX_FANFARE)) {
+			printf("FAIL: the exit did not start the fanfare "
+			       "(fanfare=%d)\n", game.fanfare);
+			++failures;
+		}
+		for (ms = 0; ms < 3000; ms += 2)
+			shamus_game_field(&game, 0, 0, 2);
+		if (game.fanfare == 0) {
+			printf("FAIL: the fanfare resolved early\n");
+			++failures;
+		}
+		for (ms = 0; ms < 500; ms += 2)
+			shamus_game_field(&game, 0, 0, 2);
+		if (game.fanfare != 0 || game.level != before_level + 1 ||
+		    game.room != 0 ||
+		    game.score != before_score + SHAMUS_LEVEL_BONUS) {
+			printf("FAIL: after the fanfare: level %d room %d "
+			       "score +%d (wanted level %d room 0 +%d)\n",
+			       game.level, game.room,
+			       game.score - before_score,
+			       before_level + 1, SHAMUS_LEVEL_BONUS);
+			++failures;
+		}
+		printf("fanfare held %d steps for +%d, then level %d room 0\n",
+		       SHAMUS_FANFARE_STEPS, SHAMUS_LEVEL_BONUS, game.level);
 	}
 
 	printf("%s\n", failures ? "FAILURES" : "all speed checks passed");

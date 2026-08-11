@@ -205,7 +205,9 @@ int main(void)
 		// value across idle iterations -- read it only when a tic ran,
 		// or a shot would retrigger every 2 ms until the next tic.
 		if (tics > 0) {
-			if (game.sfx & SHAMUS_SFX_DEATH)
+			if (game.sfx & SHAMUS_SFX_FANFARE)
+				LP_SoundFanfare();
+			else if (game.sfx & SHAMUS_SFX_DEATH)
 				LP_SoundDeath();
 			else if (game.sfx & SHAMUS_SFX_PICKUP)
 				LP_SoundPickup();

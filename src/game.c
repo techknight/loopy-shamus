@@ -52,6 +52,14 @@
 #define SHAMUS_DEATH_TIC_COST 17075u
 #define SHAMUS_ENTRY_PAUSE (87500u * 1000u)
 
+// sub_A760, the level-complete fanfare: 256 iterations of add-5-and-redraw
+// with the oscillators sweeping, measured at 3,317,376 cycles -- 3.24
+// seconds in which the room stands frozen exactly as drawn (a VICE capture
+// mid-fanfare shows the enemies still on screen) and only the score churns.
+// Run as SHAMUS_FANFARE_STEPS tics of 10 points; 128 * 25917 is the
+// measured total exactly.
+#define SHAMUS_FANFARE_TIC_COST 25917u
+
 // ---------------------------------------------------------------------------
 // Drawing
 // ---------------------------------------------------------------------------
@@ -1212,6 +1220,7 @@ static void restart_at_room_zero(shamus_game_t *g, uint8_t entropy)
 	g->hits = 0;
 	g->flash = 0;
 	g->dying = 0;
+	g->fanfare = 0;
 	g->items = 0;               /* $B96C: STA $88 with 0 */
 	g->mystery_roll = -1;
 	g->gate = SHAMUS_GATE_IDLE;   /* $B97B: LDA #$03 : STA $9A */
@@ -1288,6 +1297,10 @@ static unsigned tic_cost_cycles(const shamus_game_t *g)
 	// to its measured 905k cycles -- and so the strobe lands once a field.
 	if (g->dying > 0)
 		return SHAMUS_DEATH_TIC_COST;
+
+	// A fanfare tic likewise: 128 slices of sub_A760's measured 3.24 s.
+	if (g->fanfare > 0)
+		return SHAMUS_FANFARE_TIC_COST;
 
 	live = 0;
 	for (k = 0; k < SHAMUS_ENEMY_KINDS; k++)
@@ -1387,6 +1400,18 @@ void shamus_game_update(shamus_game_t *g, unsigned input, uint8_t entropy)
 	}
 
 	g->sfx = 0;
+
+	// sub_A760: while `fanfare` counts down, the room stands frozen and
+	// the level bonus ticks up on the score -- add_score already carries
+	// sub_B134's erase-add-redraw, so the count-up renders itself. When
+	// it runs out, loc_B96A: room 0 of the next level.
+	if (g->fanfare > 0) {
+		add_score(g, SHAMUS_LEVEL_BONUS / SHAMUS_FANFARE_STEPS);
+		if (--g->fanfare > 0)
+			return;
+		restart_at_room_zero(g, entropy);
+		return;
+	}
 
 	// sub_A4BC's strobe loop: while `dying` counts down, the room stands
 	// still and only the player is touched -- drawn over and over with
@@ -1562,20 +1587,28 @@ void shamus_game_update(shamus_game_t *g, unsigned input, uint8_t entropy)
 
 		if (cross_edge(g, &next, &nx, &ny)) {
 			if (next == SHAMUS_ROOM_EXIT) {
-				// loc_B93D: the level is over. INC $9C, the
-				// bonus at sub_A760, then straight back
-				// through loc_B96A to room 0 -- the exit is
-				// not a room and is never drawn.
+				// loc_B93D: the level is over. INC $9C, then
+				// sub_A760 -- the room freezes as it stands
+				// while the bonus counts up (the fanfare
+				// branch above), and only then loc_B96A to
+				// room 0. The exit is not a room and is never
+				// drawn.
 				//
-				// sub_A760 counts the bonus on 256 times over,
-				// sweeping the oscillators as it goes. Here it
-				// is one addition: the screen is about to be
-				// repainted anyway, so the counting-up would
-				// be invisible without a frame loop to run it
-				// in. The total is the same.
+				// The scene was erased at the top of this tic;
+				// put it back minus the player, who has left
+				// through the exit -- the original's capture
+				// shows the enemies still on screen the whole
+				// fanfare. sub_A760's JSR sub_A6AA refreshes
+				// the shared glyphs, which also resets the
+				// wall-animation phase; install + all_dirty is
+				// that.
 				++g->level;
-				add_score(g, SHAMUS_LEVEL_BONUS);
-				restart_at_room_zero(g, entropy);
+				g->player_drawn = 0;
+				draw_all(g);
+				shamus_install_walls(&g->vic);
+				g->vic.all_dirty = 1;
+				g->fanfare = SHAMUS_FANFARE_STEPS;
+				g->sfx |= SHAMUS_SFX_FANFARE;
 				return;
 			}
 			if (g->level >= SHAMUS_LEVEL_LAIR) {
