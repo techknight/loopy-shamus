@@ -2057,6 +2057,75 @@ static int cmd_items(void)
 		}
 	}
 
+	// Taking a key repaints the room but must NOT respawn the enemies:
+	// loc_B945 jumps into the entry sequence one call past sub_AFA3, so
+	// the pools keep what is alive in them. Keyholes go through the same
+	// take path. Found on real hardware as a full respawn on every key.
+	{
+		const shamus_key_site_t *s = &shamus_key_sites[0];
+		int k, j, alive_before = 0, alive_after = 0, drifted = 0;
+		int px[SHAMUS_ENEMY_KINDS][SHAMUS_POOL_SIZE];
+		int py[SHAMUS_ENEMY_KINDS][SHAMUS_POOL_SIZE];
+
+		shamus_game_init(&game, 0);
+		shamus_game_update(&game, SHAMUS_IN_FIRE, 0);
+		// Enter the key's room properly, via the debug tour.
+		if (s->room < SHAMUS_ROOM_COUNT - 1) {
+			game.room = s->room + 1;
+			shamus_game_update(&game, SHAMUS_IN_PREV, 1);
+		} else {
+			game.room = s->room - 1;
+			shamus_game_update(&game, SHAMUS_IN_NEXT, 1);
+		}
+
+		// A known pool: one of each kind, parked in a top corner well
+		// away from the key, everything else dead.
+		for (k = 0; k < SHAMUS_ENEMY_KINDS; ++k)
+			for (j = 0; j < SHAMUS_POOL_SIZE; ++j) {
+				shamus_enemy_t *e = &game.enemies[k][j];
+
+				e->alive = (j == 0);
+				e->x = 150 + 8 * k;
+				e->y = 20;
+				px[k][j] = e->x;
+				py[k][j] = e->y;
+				alive_before += e->alive;
+			}
+
+		game.player_x = SHAMUS_KEY_DRAW_X;
+		game.player_y = (SHAMUS_KEY_RECT_Y0 + SHAMUS_KEY_RECT_Y1) / 2;
+		shamus_game_update(&game, 0, 3);
+
+		if (!(game.items & s->bit)) {
+			printf("FAIL: standing on the key did not take it "
+			       "(dying=%d lives=%d room=%d)\n",
+			       game.dying, game.lives, game.room);
+			++failures;
+		}
+		for (k = 0; k < SHAMUS_ENEMY_KINDS; ++k)
+			for (j = 0; j < SHAMUS_POOL_SIZE; ++j) {
+				const shamus_enemy_t *e = &game.enemies[k][j];
+
+				alive_after += e->alive;
+				if (e->alive &&
+				    (e->x - px[k][j] > 8 ||
+				     px[k][j] - e->x > 8 ||
+				     e->y - py[k][j] > 8 ||
+				     py[k][j] - e->y > 8))
+					++drifted;
+			}
+		if (alive_after != alive_before || drifted) {
+			printf("FAIL: taking the key changed the pools "
+			       "(%d -> %d alive, %d relocated)\n",
+			       alive_before, alive_after, drifted);
+			++failures;
+		} else {
+			printf("key taken in room %d: %d enemies before, %d "
+			       "after, none relocated\n",
+			       s->room, alive_before, alive_after);
+		}
+	}
+
 	printf("%s\n", failures ? "FAILURES" : "all item checks passed");
 	return failures ? 1 : 0;
 }

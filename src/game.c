@@ -336,15 +336,17 @@ static int spawn_count(shamus_game_t *g, uint8_t entropy)
 	return (n > SHAMUS_POOL_SIZE) ? SHAMUS_POOL_SIZE : n;
 }
 
-static void enter_room(shamus_game_t *g, uint8_t entropy)
+// The paint half of a room entry: what $B985-$B98E and the take path's
+// sub_B57F/sub_A07E/sub_B03D produce -- a fresh framebuffer with the walls,
+// doors and items of the current room.
+static void paint_room(shamus_game_t *g)
 {
 	int record = shamus_room_record(g->level, g->room);
-	int i, kind;
 
-	// The original spends 87.5k cycles painting a room ($B985-$B994,
+	// The original spends ~87.5k cycles painting a room ($B985-$B994,
 	// measured); this function is instant, so the duration is charged to
 	// the governor instead. Every entry beat -- walking through a door,
-	// respawning, starting the game -- comes from here.
+	// respawning, taking a key -- comes from here.
 	g->pause_acc += SHAMUS_ENTRY_PAUSE;
 
 	shamus_vic_reset(&g->vic, ROOM_COLOUR);
@@ -358,7 +360,11 @@ static void enter_room(shamus_game_t *g, uint8_t entropy)
 	shamus_paint_doors(&g->vic, record, g->items,
 	                   SHAMUS_WALL_VERT_COLOUR(record));
 	shamus_draw_items(&g->vic, record, g->items);
+}
 
+// The fall-through from loc_B99A: the state both paths reset after painting.
+static void room_state_tail(shamus_game_t *g)
+{
 	// $B9D0-$B9E3. The Shadow exists only in the Lair, and it is placed
 	// afresh at (88, 88) on every room entry -- which in a one-room level
 	// means every death. $B9BE clears $A0 in the same run.
@@ -386,6 +392,33 @@ static void enter_room(shamus_game_t *g, uint8_t entropy)
 	// title screen offers -- the maze itself sets the pace.
 	g->difficulty = g->room >> 3;
 
+	draw_status(g);
+
+	// $B9E8, and only now -- a spawn that just ran deliberately read the
+	// value this overwrites, which is the previous room's remainder.
+	g->rush = SHAMUS_RUSH_FRAMES;
+
+	g->player_drawn = 0;
+}
+
+// loc_B945, reached from every key and keyhole take: repaint and reset, but
+// the jump lands at loc_B99A -- one call past sub_AFA3, the spawn. The
+// pools keep whatever is alive in them. The port ran the full entry here
+// for a long time, and real hardware read it immediately: every key
+// collected respawned the room's enemies.
+static void repaint_room(shamus_game_t *g)
+{
+	paint_room(g);
+	room_state_tail(g);
+}
+
+static void enter_room(shamus_game_t *g, uint8_t entropy)
+{
+	int record = shamus_room_record(g->level, g->room);
+	int i, kind;
+
+	paint_room(g);
+
 	shamus_bullets_clear(&g->player_shots, SHAMUS_MAX_BULLETS);
 	shamus_bullets_clear(&g->enemy_shots, SHAMUS_MAX_ENEMY_SHOTS);
 	shamus_explosions_clear(&g->booms);
@@ -398,6 +431,9 @@ static void enter_room(shamus_game_t *g, uint8_t entropy)
 	//
 	// Nothing spawns in the Lair -- $AFBA returns before any of it, which
 	// is why that level is the Shadow and nothing else.
+	//
+	// This runs before room_state_tail so spawn_count still sees the
+	// previous room's rush remainder, as $B991 runs before $B9E8.
 	for (kind = 0; kind < SHAMUS_ENEMY_KINDS; ++kind)
 		g->enemy_count[kind] = 0;
 
@@ -429,13 +465,7 @@ static void enter_room(shamus_game_t *g, uint8_t entropy)
 		}
 	}
 
-	draw_status(g);
-
-	// $B9E8, and only now -- spawn_count above deliberately read the value
-	// this overwrites, which is the previous room's remainder.
-	g->rush = SHAMUS_RUSH_FRAMES;
-
-	g->player_drawn = 0;
+	room_state_tail(g);
 }
 
 // ---------------------------------------------------------------------------
@@ -1691,10 +1721,12 @@ void shamus_game_update(shamus_game_t *g, unsigned input, uint8_t entropy)
 
 	// loc_A528: no edge was crossed, so see whether the player is standing
 	// on a key or a keyhole. Taking one repaints the room, which is what
-	// makes the item vanish from the floor and a locked door open.
+	// makes the item vanish from the floor and a locked door open -- but
+	// it does not respawn the enemies: loc_B945 jumps into the entry
+	// sequence one call past the spawn.
 	if (shamus_take_item(shamus_room_record(g->level, g->room),
 	                     g->player_x, g->player_y, &g->items)) {
-		enter_room(g, entropy);         /* loc_B945 */
+		repaint_room(g);                /* loc_B945 */
 		g->player_drawn = 1;
 		draw_all(g);
 		return;

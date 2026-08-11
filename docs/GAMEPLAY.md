@@ -719,8 +719,13 @@ same place in its room, and so does every keyhole.
 
 A key sets its bit outright. A keyhole tests two bits in one instruction —
 `LDA $88 : AND #$88 : CMP #$80` is "carrying key A, and keyhole A not already
-open" — before setting its own. Success jumps to `loc_B945`, which repaints the
-room.
+open" — before setting its own. Success jumps to `loc_B945`, which repaints
+the room — and *only* repaints it: `loc_B945` runs the repaint and then
+jumps into the entry sequence at `loc_B99A`, one call past `sub_AFA3`, so
+the enemy pools keep what is alive in them while the roam clock, the rush
+timer and the difficulty all reset as an entry's would. The port ran the
+full entry here for a while, and real hardware read it immediately: every
+key collected respawned the room. Pinned by `shamushost items`.
 
 ### What it buys, `sub_A32C`
 
