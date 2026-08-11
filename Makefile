@@ -105,6 +105,17 @@ ifeq ($(PROFILE),1)
 CFLAGS += -DLP_PROFILE -DLP_TRACE_BOOT
 endif
 
+# Map the shoulder buttons to the room tour (L back, R forward, through both
+# levels and the Lair). A debug affordance, off by default: the shoulders are
+# easy to graze on a real pad, and a graze mid-walk looks exactly like a
+# broken room transition. The core always understands SHAMUS_IN_NEXT/PREV --
+# this only decides whether the pad can produce them. Same timestamp caveat
+# as TRACE: run `make clean` when you change it.
+CHEAT ?= 0
+ifeq ($(CHEAT),1)
+CFLAGS += -DLP_CHEAT
+endif
+
 SIZEDEFS  = -Wl,--defsym=SRAMSIZE=$(SRAMSIZE)
 SIZEDEFS += -Wl,--defsym=STACKSIZE=$(STACKSIZE)
 

@@ -85,10 +85,15 @@ static unsigned ReadInput(void)
 	// original's own debounce, the $85 latch.
 	if (held & GAMEPAD_BTN_D)
 		in |= SHAMUS_IN_SELECT;
+#ifdef LP_CHEAT
+	// The room tour, CHEAT=1 builds only: a shoulder graze mid-walk looks
+	// exactly like a broken room transition, so shipping builds do not
+	// map these at all.
 	if (edges & GAMEPAD_BTN_RTRIG)
 		in |= SHAMUS_IN_NEXT;
 	if (edges & GAMEPAD_BTN_LTRIG)
 		in |= SHAMUS_IN_PREV;
+#endif
 
 	return in;
 #endif
