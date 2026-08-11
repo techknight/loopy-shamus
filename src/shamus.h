@@ -761,7 +761,6 @@ typedef struct {
 	int player_x, player_y;
 	int last_dir;
 	int hits;
-	int flash;
 
 	// XOR drawing means an erase must undo exactly what the last draw did,
 	// so what was actually drawn is recorded rather than recomputed. See

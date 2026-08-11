@@ -1174,7 +1174,6 @@ void shamus_game_init(shamus_game_t *g, int selected)
 	g->player_y = SHAMUS_START_Y;
 	g->last_dir = 0;
 	g->hits = 0;
-	g->flash = 0;
 	g->frames = 0;
 	g->anim = 0;
 	g->score = 0;
@@ -1218,7 +1217,6 @@ static void restart_at_room_zero(shamus_game_t *g, uint8_t entropy)
 	g->player_x = SHAMUS_START_X;
 	g->player_y = SHAMUS_START_Y;
 	g->hits = 0;
-	g->flash = 0;
 	g->dying = 0;
 	g->fanfare = 0;
 	g->items = 0;               /* $B96C: STA $88 with 0 */
@@ -1666,9 +1664,6 @@ void shamus_game_update(shamus_game_t *g, unsigned input, uint8_t entropy)
 	if (g->rush > 0)
 		--g->rush;
 
-	if (g->flash)
-		--g->flash;
-
 	if (++g->anim >= WALL_ANIM_DIV) {
 		g->anim = 0;
 		shamus_animate_walls(&g->vic);
@@ -1676,11 +1671,6 @@ void shamus_game_update(shamus_game_t *g, unsigned input, uint8_t entropy)
 
 	++g->frames;
 
-	// Blink while hurt. Not recovered -- the original's hit feedback has
-	// not been read -- but without some signal a hit is invisible and
-	// twenty of them pass unnoticed. Latched, because the erase above must
-	// undo what was actually drawn rather than what should be drawn now.
-	g->player_drawn = !(g->flash & 1);
-
+	g->player_drawn = 1;
 	draw_all(g);
 }
