@@ -1,0 +1,84 @@
+# Host build of the game core.
+#
+# Compiles the same src/ natively, so the core can be exercised without a
+# Loopy or an emulator in the way. src/ is kept free of hardware dependencies
+# precisely so this is possible -- if this build ever needs a #ifdef to
+# succeed, something has leaked into the wrong directory.
+#
+# Sanitisers are on by default. The target has no MMU and no fault handler
+# worth the name, so an out-of-bounds write there is a mystery days later;
+# here it is a stack trace immediately.
+#
+#   make -f Makefile.host && ./shamushost plot
+#
+# Asset headers come from `make gen` and are shared with the cartridge build.
+
+CC ?= cc
+BIN = ./shamushost
+
+SRCS = $(wildcard src/*.c) host/main.c
+
+CFLAGS  = -O1 -g -std=c99
+CFLAGS += -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion
+CFLAGS += -Isrc -Ihost
+CFLAGS += -DSHAMUS_HOST
+
+SAN ?= 1
+ifeq ($(SAN),1)
+CFLAGS  += -fsanitize=address,undefined -fno-omit-frame-pointer
+LDFLAGS += -fsanitize=address,undefined
+endif
+
+GEN_HEADERS = src/shamus_gfx.h src/shamus_text.h src/shamus_music.h \
+              src/shamus_rooms.h
+
+.PHONY: all clean check golden
+
+all: $(BIN)
+
+$(GEN_HEADERS):
+	$(MAKE) gen
+
+$(BIN): $(GEN_HEADERS) $(SRCS)
+	$(CC) $(CFLAGS) $(SRCS) $(LDFLAGS) -o $@
+
+# The plotter checks are the ones worth running on every change: sub-cell
+# carry and XOR-erase are both invisible in a screenshot and both easy to
+# break.
+check: $(BIN)
+	$(BIN) plot
+	$(BIN) collide
+	$(BIN) spawn
+	$(BIN) ai
+	$(BIN) overlap
+	$(BIN) play
+	$(BIN) walls
+	$(BIN) map
+	$(BIN) lair
+	$(BIN) speed
+	$(BIN) colours
+	$(BIN) items
+	$(BIN) enemies
+	$(BIN) roamer
+	$(BIN) collect
+	$(BIN) rows
+	$(BIN) gate
+	$(BIN) player
+	$(BIN) dirty
+
+clean:
+	rm -f $(BIN)
+	rm -rf $(BIN).dSYM
+
+# Golden comparison: the composed frame for every room, fingerprinted. Catches
+# a rendering change nobody meant to make -- including one that still looks
+# fine in a screenshot.
+golden: $(BIN)
+	@$(BIN) hash > /tmp/shamus_rooms.txt
+	@if diff -q test/golden/rooms.txt /tmp/shamus_rooms.txt >/dev/null; then \
+		echo "golden: rooms match"; \
+	else \
+		echo "golden: MISMATCH"; \
+		diff test/golden/rooms.txt /tmp/shamus_rooms.txt | head -20; \
+		exit 1; \
+	fi

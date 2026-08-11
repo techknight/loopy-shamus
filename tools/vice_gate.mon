@@ -1,0 +1,20 @@
+; Put Shamus in room $1B, the one with the sliding gate, without playing to it.
+;
+; loc_A5C8 draws two vertical bars with a one-cell gap that slides down as $9A
+; cycles 0-7, and only while $59 is $1B. Room 27 is a long way into the maze
+; and walls kill, so reaching it by playing is not practical under a harness.
+;
+; The write has to land after loc_B96A has zeroed $59 and before loc_B985 reads
+; it to paint, so break at loc_B985 itself. $9A is left alone: $BA15 skips its
+; reset while the room is $1B, so whatever the previous frame left is what the
+; gate starts from, exactly as it would in play.
+;
+; `x` and not `quit` -- quit exits VICE there and then and the screenshot comes
+; out blank. See tools/vice_lair.mon.
+
+r pc=b951
+until $b954
+r pc=b957
+until $b985
+> $59 1b
+x

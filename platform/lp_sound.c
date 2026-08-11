@@ -1,0 +1,326 @@
+//
+// Shamus for the Casio Loopy
+//
+// Sound backend, over loopy-soundlib.
+//
+// The Loopy's only sound hardware is an NEC uPD937 wavetable synth, driven
+// exclusively by MIDI bytes clocked out SH-1 SCI1 at 31250 baud, transmit
+// only. There is no CPU-programmable PCM path, so the VIC's three pulse voices
+// and its noise channel cannot be reproduced as waveforms -- only approximated
+// with the fixed presets baked into Casio's ROM. See docs/AUDIO.md.
+//
+// The original's triggers are two zero-page bytes, both already identified:
+//
+//     $9E = 5   set when the player fires (loc_B267)
+//     $9B = 3   set by an explosion entering state 1 (sub_AC3C)
+//
+// and both are *counters* rather than flags: $A6E0 walks $9E down, writing a
+// descending pitch to OSC1 and OSC2 as it goes, which is what makes the shot a
+// falling zap rather than a beep. The port keeps that shape.
+//
+
+#include "loopy.h"
+
+#include "lp_platform.h"
+#include "lp_platform_shamus.h"
+#include "lp_clock.h"
+
+#include "lps.h"
+
+#include "shamus_music.h"
+
+// Retail census finding, from loopy-soundlib's own research across seven
+// commercial Loopy titles: effects go to MIDI channel 2 and music does not.
+// Following that convention costs nothing and keeps the two from fighting over
+// voice allocation.
+#define SFX_CHANNEL 2
+
+// Music goes somewhere else, following the same census: in all seven retail
+// titles surveyed, effects are on channel 2 and music is not. Two channels so
+// the melody and the bass do not fight over voice allocation.
+#define MUSIC_MELODY_CHANNEL 0
+#define MUSIC_BASS_CHANNEL 1
+
+// Instrument choices are guesses. The uPD937's preset list is undocumented
+// beyond what lps_romscan.py recovered from the wavetable ROM, and nothing in
+// it is labelled -- so these are starting points to be tuned by ear, not
+// recovered values.
+#ifndef LPSND_SHOT_PROG
+#define LPSND_SHOT_PROG 80
+#endif
+#ifndef LPSND_BOOM_PROG
+#define LPSND_BOOM_PROG 39   /* the drum kit; the only 16-zone program */
+#endif
+#ifndef LPSND_PICKUP_PROG
+#define LPSND_PICKUP_PROG 11
+#endif
+#ifndef LPSND_MELODY_PROG
+#define LPSND_MELODY_PROG 1
+#endif
+#ifndef LPSND_BASS_PROG
+#define LPSND_BASS_PROG 33
+#endif
+
+// The synth folds anything below MIDI note 36 up by octaves rather than
+// clamping, so the descending sweep has to stay inside 36..96 or it wraps
+// audibly instead of falling.
+#define SWEEP_TOP 72
+#define SWEEP_BOTTOM 40
+
+static int sound_ready;
+
+// Mirrors of the original's counters.
+static volatile uint8_t shot_ticks;   /* $9E */
+static volatile uint8_t boom_ticks;   /* $9B */
+static volatile uint8_t pickup_ticks; /* $A1 */
+
+static uint8_t cur_note;
+static uint8_t cur_prog;
+
+void LP_SoundInit(void)
+{
+	lps_config_t cfg;
+
+	// Field by field rather than an initialiser macro: at -Os the macro can
+	// compile to a memcpy, and this ROM links without a full libc.
+	cfg.mode = LPS_MODE_4CH;
+	cfg.plan = LPS_PLAN_SFX_ONLY;
+	cfg.music_chmask = (uint8_t) ((1u << MUSIC_MELODY_CHANNEL) |
+	                              (1u << MUSIC_BASS_CHANNEL));
+	cfg.sfx_chmask = (uint8_t) (1u << SFX_CHANNEL);
+	cfg.use_internal_clock = 0;   /* ITU1 is already running; see below */
+	cfg.vol_group0 = LPS_VOL_100;
+	cfg.vol_group1 = LPS_VOL_100;
+
+	sound_ready = (LPS_Init(&cfg) == LPS_OK);
+	cur_prog = 0xFF;
+
+	// The music channels get their program once and keep it: a program
+	// change silences a channel for about 6 ms and resets its voice
+	// allocation, which is not something to do mid-tune.
+	if (sound_ready) {
+		LPS_Program(MUSIC_MELODY_CHANNEL, LPSND_MELODY_PROG);
+		LPS_Program(MUSIC_BASS_CHANNEL, LPSND_BASS_PROG);
+	}
+}
+
+void LP_SoundShot(void)
+{
+	shot_ticks = 5;    /* $9E = 5 */
+}
+
+// $A1 = 5, raised by sub_B46A and sub_B502 -- both collectables use the same
+// trigger. Like the others this is a counter the tick drains, not a call into
+// the synth: LP_SoundTick owns the MIDI channel.
+void LP_SoundPickup(void)
+{
+	if (!pickup_ticks)
+		pickup_ticks = 5;
+}
+
+void LP_SoundBoom(void)
+{
+	// sub_AC3C sets $9B only if it is already clear, so simultaneous
+	// explosions make one noise rather than seven. Same here.
+	if (!boom_ticks)
+		boom_ticks = 3;
+}
+
+static void SetProgram(uint8_t prog)
+{
+	// A program change is destructive -- it silences the whole channel for
+	// around 6ms and resets voice allocation -- so it is worth avoiding
+	// when the sound has not actually changed.
+	if (prog == cur_prog)
+		return;
+	LPS_Program(SFX_CHANNEL, prog);
+	cur_prog = prog;
+}
+
+static void NoteOff(void)
+{
+	if (cur_note) {
+		LPS_NoteOff(SFX_CHANNEL, cur_note);
+		cur_note = 0;
+	}
+}
+
+static void NoteOn(uint8_t note)
+{
+	NoteOff();
+	LPS_NoteOn(SFX_CHANNEL, note);
+	cur_note = note;
+}
+
+// ---------------------------------------------------------------------------
+// The title theme
+// ---------------------------------------------------------------------------
+//
+// sub_AAA5 is the original's player, called once a frame from the title loop
+// at $A970. It walks the 44-note table at $A706 with $9F as the position,
+// holding each note four ticks -- eight at positions $1B, $20 and $25 -- and
+// starting over at the end, 188 ticks to the loop.
+//
+// The pitches come from src/shamus_music.h as MIDI notes; see
+// tools/extract_music.py for the constant that converts a VIC oscillator value
+// into a frequency and how it was pinned against a recording.
+//
+// What is *not* reproduced is the original's decay: it ramps the VIC's volume
+// register down across a note's four ticks, and this synth has no volume
+// control worth the name -- CC 7 is ignored, velocity is binary. A note here
+// is a flat gate for the note's length, which is the honest approximation
+// rather than a pretend one.
+
+static volatile int music_on;
+static uint16_t music_pos;      /* $9F */
+static uint16_t music_ticks;    /* ticks left on the current note */
+static uint8_t music_melody;    /* sounding notes, 0 for none */
+static uint8_t music_bass;
+
+// The tempo follows the speed setting, because in the original it cannot do
+// anything else: sub_AAA5 calls sub_AB08 on a note frame and jumps to
+// sub_B183 on a decay frame, and both spin ($86 EOR 3) * 8 iterations. The
+// music *is* the title loop's clock.
+//
+// This was fixed at one rate on the assumption that keeping the tempo off the
+// speed setting was the safer choice. On hardware it meant Beginner sounded
+// like Expert.
+//
+// LP_SoundTick runs every 2 ms. The song advances once per title-loop pass,
+// and a title pass is a per-setting whole number of NTSC fields
+// (shamus_title_fields, measured) -- so the div is that period in 2 ms
+// ticks: 25/17/17/8 for the four settings. The tempo jumping when the
+// difficulty is toggled is the original's behaviour, not a bug.
+static uint8_t music_div = 25;
+
+static void MusicNote(uint8_t chan, uint8_t *cur, uint8_t want)
+{
+	if (*cur == want)
+		return;
+	if (*cur) {
+		LPS_NoteOff(chan, *cur);
+		*cur = 0;
+	}
+	if (want) {
+		LPS_NoteOn(chan, want);
+		*cur = want;
+	}
+}
+
+void LP_MusicStart(int speed)
+{
+	// Title pass period in ms is fields * 16.965 (261 NTSC lines of 65
+	// cycles at 1.022727 MHz); +half divisor rounds to nearest 2 ms tick.
+	unsigned fields = shamus_title_fields[speed & 3];
+	unsigned period_us = fields * 16965u * 1000u / 1023u;
+	unsigned div = (period_us + LP_CLOCK_TICK_MS * 500u) /
+	               (LP_CLOCK_TICK_MS * 1000u);
+
+	if (div < 1)
+		div = 1;
+	music_div = (uint8_t) div;
+
+	if (music_on)
+		return;
+	music_pos = 0;
+	music_ticks = 0;
+	music_on = 1;
+}
+
+void LP_MusicStop(void)
+{
+	music_on = 0;
+	MusicNote(MUSIC_MELODY_CHANNEL, &music_melody, 0);
+	MusicNote(MUSIC_BASS_CHANNEL, &music_bass, 0);
+}
+
+static void MusicTick(void)
+{
+	static uint8_t sub;
+	const shamus_note_t *n;
+
+	if (!music_on)
+		return;
+
+	if (++sub < music_div)
+		return;
+	sub = 0;
+
+	if (music_ticks) {
+		--music_ticks;
+		return;
+	}
+
+	if (music_pos >= SHAMUS_MUSIC_NOTES)
+		music_pos = 0;          /* $FF ends the song; $9F resets */
+
+	n = &shamus_music[music_pos];
+	MusicNote(MUSIC_MELODY_CHANNEL, &music_melody, n->melody);
+	MusicNote(MUSIC_BASS_CHANNEL, &music_bass, n->bass);
+
+	music_ticks = SHAMUS_MUSIC_TICKS_SHORT - 1;
+	{
+		unsigned i;
+
+		for (i = 0; i < sizeof shamus_music_held; ++i) {
+			if (shamus_music_held[i] == music_pos) {
+				music_ticks = SHAMUS_MUSIC_TICKS_LONG - 1;
+				break;
+			}
+		}
+	}
+	++music_pos;
+}
+
+// Called from LP_ClockISR every 2ms. Must stay O(1) and must never poll: an
+// SCI TDRE poll cannot work under emulation, where register reads return 0.
+void LP_SoundTick(void)
+{
+	if (!sound_ready)
+		return;
+
+	// Drive the library's byte clock. LPS_Tick moves exactly one MIDI byte
+	// per call, which at 2ms is comfortably slower than the 320us SCI1
+	// needs to shift one out -- so it never has to wait on TDRE.
+	LPS_Tick(LP_CLOCK_TICK_MS);
+
+	MusicTick();
+
+	// A pickup outranks both: it is the rarest event of the three and the
+	// one carrying information the player cannot get any other way.
+	if (pickup_ticks) {
+		SetProgram(LPSND_PICKUP_PROG);
+		if (pickup_ticks == 5)
+			NoteOn(SWEEP_TOP);
+		if (--pickup_ticks == 0)
+			NoteOff();
+		return;
+	}
+
+	// The explosion wins over a shot: it is the rarer event and the one the
+	// player most needs to hear.
+	if (boom_ticks) {
+		SetProgram(LPSND_BOOM_PROG);
+		if (boom_ticks == 3)
+			NoteOn(SWEEP_BOTTOM);
+		if (--boom_ticks == 0)
+			NoteOff();
+		return;
+	}
+
+	if (shot_ticks) {
+		// $A6E0 writes a descending pitch as $9E counts down. Five
+		// steps from SWEEP_TOP towards SWEEP_BOTTOM reproduces the
+		// falling zap; the exact interval is not recovered, since the
+		// original's values are VIC oscillator registers and mean
+		// nothing to this synth.
+		uint8_t note = (uint8_t)
+		    (SWEEP_BOTTOM + (shot_ticks *
+		                     (SWEEP_TOP - SWEEP_BOTTOM)) / 5);
+
+		SetProgram(LPSND_SHOT_PROG);
+		NoteOn(note);
+		if (--shot_ticks == 0)
+			NoteOff();
+	}
+}

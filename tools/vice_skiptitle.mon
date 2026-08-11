@@ -1,0 +1,17 @@
+; Run sub_A6AA, skip only the title, then stop in the room renderer.
+;
+; The previous attempt jumped straight from $B951 to $B957, which skipped BOTH
+; calls main makes -- sub_A6AA ($B951) and sub_A8A1 ($B954). The character
+; generator was empty afterwards including the wall glyphs, so one of those two
+; is where the shared glyphs get built.
+;
+; So: run to $B954, which is sub_A6AA having returned and sub_A8A1 about to be
+; called, then step over just sub_A8A1 (the title, which waits on the
+; joystick) by resuming at $B957.
+r pc=b951
+until $b954
+r pc=b957
+until $a0dd
+until $b997
+save "dump_charset.bin" 0 1000 2000
+quit

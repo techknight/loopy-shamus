@@ -1,0 +1,231 @@
+//
+// Shamus for the Casio Loopy
+//
+// Entry point and the platform boundary.
+//
+// Execution arrives here from boot/startup.s, which has already set the stack
+// pointer, run crt_init() (bss zeroed, .data copied out of ROM, constructors
+// run) and pointed VBR at the vector table in cart ROM. The BIOS is a
+// subroutine library at address 0, not a bootloader -- there is no splash
+// screen to hand control back from.
+//
+// The game itself is in src/game.c. All this file does is map the gamepad onto
+// SHAMUS_IN_*, supply an entropy byte, and present the result -- which is the
+// point of keeping src/ hardware-free: the game logic is reachable from the
+// host harness, and none of it is reachable only through an emulator.
+//
+
+#include "loopy.h"
+
+#include "lp_platform.h"
+#include "lp_platform_shamus.h"
+#include "lp_clock.h"
+
+#include "shamus.h"
+
+// Which difficulty the title screen offers first, $86. 0 is Beginner, which is
+// what the original starts on; the player cycles it there.
+//
+// This used to feed the enemies' speed directly. It does not: $B9EE takes that
+// from the room number, so the maze sets the pace and this only names itself.
+#define DIFFICULTY 0
+
+// ~4.6 KB, nearly all of it the VIC state. Static rather than automatic: the
+// stack is 8 KB and this would eat more than half of it.
+static shamus_game_t game;
+
+#ifdef LP_AUTOPILOT
+unsigned LP_AutopilotInput(void);
+void LP_AutopilotAdvance(unsigned tics);
+#endif
+
+// Button edges seen but not yet handed to a game tic. See ReadInput.
+static uint16_t pending_edges;
+
+static unsigned ReadInput(void)
+{
+#ifdef LP_AUTOPILOT
+	/* The pad is bypassed entirely; see platform/lp_autopilot.c. */
+	return LP_AutopilotInput();
+#else
+	uint16_t held = LP_PadHeld();
+	uint16_t edges = LP_PadEdges();
+	unsigned in = 0;
+
+	// Edges that arrive on a field the governor does not run a tic on
+	// would otherwise be read, cleared and thrown away. On Beginner that is
+	// most fields, which is why the title's difficulty could not be cycled
+	// on hardware: the press was seen by the platform and never reached the
+	// game. They are held here until a tic actually consumes them.
+	pending_edges |= edges;
+	edges = pending_edges;
+
+	if (held & GAMEPAD_BTN_UP)
+		in |= SHAMUS_IN_UP;
+	if (held & GAMEPAD_BTN_DOWN)
+		in |= SHAMUS_IN_DOWN;
+	if (held & GAMEPAD_BTN_LEFT)
+		in |= SHAMUS_IN_LEFT;
+	if (held & GAMEPAD_BTN_RIGHT)
+		in |= SHAMUS_IN_RIGHT;
+
+	// **A is held, not edged.** It used to be edge-triggered so that holding
+	// it would not empty the three-slot bullet pool in three frames -- but
+	// the core now implements the original's own answer to that, the $1A
+	// latch in sub_B209, which only lets a new shot go when the stick's
+	// direction changes.
+	//
+	// Edging it here broke two things the original does with a *held* fire:
+	// the player is meant to stop dead while it is down, and the stick is
+	// meant to aim rather than walk. Neither can work if the game sees the
+	// button for one frame out of a press.
+	if (held & GAMEPAD_BTN_A)
+		in |= SHAMUS_IN_FIRE;
+	// The title's difficulty key. Held, not edged: the core carries the
+	// original's own debounce, the $85 latch.
+	if (held & GAMEPAD_BTN_D)
+		in |= SHAMUS_IN_SELECT;
+	if (edges & GAMEPAD_BTN_RTRIG)
+		in |= SHAMUS_IN_NEXT;
+	if (edges & GAMEPAD_BTN_LTRIG)
+		in |= SHAMUS_IN_PREV;
+
+	return in;
+#endif
+}
+
+int main(void)
+{
+	LP_TRACE(1);
+
+	LP_VideoInit();
+
+	LP_TRACE(2);
+
+	LP_InputInit();
+	LP_SoundInit();
+	LP_ClockInit();
+
+	LP_TRACE(3);
+
+	shamus_game_init(&game, DIFFICULTY);
+
+	LP_TRACE(4);
+
+#ifdef LP_PROFILE
+	// Frame-time breakdown, reported through the trace register that
+	// LoopyMSE logs. The clock is the ITU1 tick at 2ms, so segments are
+	// coarse -- accumulate over 32 frames and report the total, which at
+	// these frame times is plenty of resolution.
+	//
+	// Emulator caveat: LoopyMSE performs DMA instantaneously and does not
+	// model the cartridge fetch penalty, so the blit will read as free
+	// here and will not be on hardware. The split between game update and
+	// composition is still meaningful.
+	{
+		uint32_t acc_update = 0, acc_compose = 0, acc_present = 0;
+		unsigned n = 0;
+
+		for (;;) {
+			uint32_t t0 = LP_ClockTicks();
+
+			shamus_game_update(&game, ReadInput(), LP_Entropy());
+
+			{
+				uint32_t t1 = LP_ClockTicks();
+
+				LP_VideoCompose(&game.vic);
+
+				{
+					uint32_t t2 = LP_ClockTicks();
+
+					LP_VideoPresent();
+
+					acc_update += t1 - t0;
+					acc_compose += t2 - t1;
+					acc_present += LP_ClockTicks() - t2;
+				}
+			}
+
+			if (++n >= 32) {
+				LP_TRACE_RAW(0x1000 | (acc_update & 0xFFF));
+				LP_TRACE_RAW(0x2000 | (acc_compose & 0xFFF));
+				LP_TRACE_RAW(0x3000 | (acc_present & 0xFFF));
+				acc_update = acc_compose = acc_present = 0;
+				n = 0;
+			}
+		}
+	}
+#else
+	{
+		uint32_t last = LP_ClockTicks();
+		int need_present = 1;
+
+	for (;;) {
+		uint32_t now;
+		unsigned elapsed, in;
+		int tics;
+
+		// Idle at the clock's 2 ms grain rather than the frame's. On a
+		// field where no tic is due there is nothing to draw either, so
+		// the old shape -- compose, blit, vsync, every iteration --
+		// quantized every tic to a frame boundary and threw away the
+		// idle time. Waiting on the tick instead lands tics within 2 ms
+		// of their due time whatever a frame costs to draw.
+		while ((now = LP_ClockTicks()) == last)
+			;
+		elapsed = (unsigned) ((now - last) * LP_CLOCK_TICK_MS);
+		in = ReadInput();
+		last = now;
+
+		// Paced on the clock, not on iterations of this loop. The
+		// original free-runs and paces itself with a busy-wait plus its
+		// pass's real work, so its rate is a real-time rate; counting
+		// this loop's iterations assumed one per field, which composing
+		// and blitting the framebuffer makes false on hardware.
+		tics = shamus_game_field(&game, in, LP_Entropy(), elapsed);
+		if (tics > 0) {
+			pending_edges = 0;
+			need_present = 1;
+		}
+#ifdef LP_AUTOPILOT
+		LP_AutopilotAdvance((unsigned) tics);
+#endif
+
+		// The original plays the theme on the title and nowhere else
+		// -- sub_AAA5 is called from the title loop at $A970. Its
+		// tempo follows the speed setting, because the music player
+		// calls sub_AB08 and that is the same delay sub_B183 uses.
+		if (game.state == SHAMUS_STATE_TITLE)
+			LP_MusicStart(game.selected);
+		else
+			LP_MusicStop();
+
+		// sfx accumulates what the field's tics raised and holds its
+		// value across idle iterations -- read it only when a tic ran,
+		// or a shot would retrigger every 2 ms until the next tic.
+		if (tics > 0) {
+			if (game.sfx & SHAMUS_SFX_PICKUP)
+				LP_SoundPickup();
+			else if (game.sfx & SHAMUS_SFX_BOOM)
+				LP_SoundBoom();
+			else if (game.sfx & SHAMUS_SFX_SHOT)
+				LP_SoundShot();
+		}
+
+		// Everything visible changes inside a game tic -- the title's
+		// walker included -- so a field that ran none has nothing new
+		// to show, and skipping the present also skips its vsync wait.
+		// The front page already holds the newest image; the next full
+		// blit overwrites the stale back page.
+		if (need_present) {
+			LP_VideoCompose(&game.vic);
+			LP_VideoPresent();
+			need_present = 0;
+		}
+	}
+	}
+#endif
+
+	return 0;
+}

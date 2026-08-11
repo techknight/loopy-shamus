@@ -1,0 +1,29 @@
+; Force Shamus into the Lair, so the Shadow can be seen without playing
+; through two levels to reach it.
+;
+; $9C is the level: 0 and 1 are the ordinary ones, 2 is the Lair. It is set
+; from three places -- main clears it, loc_B93D increments it when the player
+; walks into room $20, and $AF7C clears it again when the Shadow dies. Writing
+; it directly is the only practical way to reach the third level under an
+; emulator.
+;
+; The write has to land *after* main's own init at $B95E-$B968, which zeroes
+; $9C, and *before* loc_B985 reads it at $B9D0 to decide whether to place the
+; Shadow at (88, 88). $B96A -- the restart entry, which main falls into -- is
+; between the two.
+;
+; The title also has to be stepped over, exactly as tools/vice_skiptitle.mon
+; does it: run to $B954 so sub_A6AA has done its work, then resume past
+; sub_A8A1, which otherwise sits waiting on a joystick this harness cannot
+; reach.
+
+; `x` and not `quit`: quit exits the emulator there and then, which produces a
+; blank screenshot rather than a running game. x leaves the monitor and lets it
+; run on to -limitcycles.
+
+r pc=b951
+until $b954
+r pc=b957
+until $b96a
+> $9c 02
+x

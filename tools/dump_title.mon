@@ -1,0 +1,79 @@
+; Dump the original's title screen framebuffer, for tools/compare_title.py.
+;
+; Breaks in the title loop at $A998 -- JSR sub_AA7E, reached once a frame with
+; the icons drawn at $0C and the walking pair at $0A -- then saves the whole
+; character generator and zero page, so the two counters that determine what is
+; on screen come with the pixels.
+;
+; The repeated `until` is how many title frames to let run first; the exact
+; number does not matter, only that compare_title.py is told what $0C reached,
+; which it reads out of the zero page dump.
+;
+; Run it as:
+;   xvic -model vic20ntsc -ntsc -cartA shamus.a0 -initbreak 0xB951
+;        -moncommands tools/dump_title.mon -limitcycles 30000000 -warp
+r pc=b951
+until $b954
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+until $a998
+save "title_chargen.bin" 0 1000 2000
+save "title_zp.bin" 0 0000 0100
+quit

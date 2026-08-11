@@ -1,0 +1,28 @@
+# Build output
+/obj/
+/build/
+/LoopyShamus.bin
+/LoopyShamus-byteswapped.bin
+/LoopyShamus.elf
+
+# Emulator artifacts. LoopyMSE derives the SRAM save file from the ROM path,
+# so it lands here rather than in the emulator's own directory.
+/LoopyShamus.sav
+
+# The cartridge image is not part of this repository and must never be added.
+/vic20/
+*.a0
+
+__pycache__/
+*.pyc
+
+# Generated from the cartridge at build time
+/src/shamus_gfx.h
+/src/shamus_text.h
+/src/shamus_music.h
+/src/shamus_rooms.h
+/src/shamus_font.h
+
+# Host harness binary
+/shamushost
+/shamushost.dSYM/

@@ -1,0 +1,21 @@
+; VICE monitor script: dump Shamus's live RAM once the game is running.
+;
+; Run via -moncommands, with -initbreak stopping the emulator somewhere the
+; game is up. Ranges are inclusive of both ends.
+;
+;   $0200-$02F1  screen RAM    (22 x 11 = 242 cells)
+;   $1000-$1FFF  character generator -- the whole 4 KB
+;   $9600-$96F1  colour RAM
+;   $9000-$900F  VIC registers, to confirm the mode $B55C set up
+;
+; The charset range matters: cells 0-241 occupy $1000-$1F1F and are the
+; framebuffer, but the shared glyphs -- including the two wall pieces $FE and
+; $FF -- live above that in $1F20-$1FFF. Dumping only the framebuffer half
+; misses them entirely, which is what a first pass here did.
+
+save "dump_screen.bin"  0 0200 02f2
+save "dump_charset.bin" 0 1000 2000
+save "dump_colour.bin"  0 9600 96f2
+save "dump_vicregs.bin" 0 9000 9010
+
+quit
