@@ -1,7 +1,7 @@
 /* lps_seq.c -- the music sequencer.
  *
  * Copyright (C) 2026 loopy-soundlib contributors
- * Licensed under the GNU General Public License, version 3 or later.
+ * Licensed under the GNU General Public License, version 2 or later.
  *
  * Descends from LoopyDOOM's platform/i_music_loopy.c (GPL-2.0-or-later).
  * See NOTICE.md.

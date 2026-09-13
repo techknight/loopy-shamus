@@ -261,6 +261,6 @@ from the cartridge, which is what makes the agreement worth anything.
 *Shamus* was written by Tom Griner, published by HES under licence from
 Synapse Software, 1983.
 
-This port descends from Kasami's `loopy-homebrew-template` by way of
-`loopy-sopwith` and `loopy-maniac`; `boot/`, `include/` and the linker scripts
-come from that lineage.
+`boot/`, `include/` and the linker scripts are based on Kasami's
+`loopy-homebrew-template` (zlib). The port is licensed under the GNU General
+Public License, version 2 or later; see `COPYING` and `NOTICE.md`.

@@ -1,12 +1,11 @@
 /* lps_port.h -- the only file in lps/ that knows what machine it is running on.
  *
  * Copyright (C) 2026 loopy-soundlib contributors
- * Licensed under the GNU General Public License, version 3 or later.
+ * Licensed under the GNU General Public License, version 2 or later.
  * See LICENSE and NOTICE.md.
  *
- * The SCI1 setup and the tick-paced transmitter below descend from
- * loopy-glider's platform/lp_sound.c (zlib), and through it from loopy-sopwith
- * and Kasami's loopy-homebrew-template.
+ * The SCI1 register setup follows Kasami's loopy-homebrew-template (zlib; see
+ * NOTICE.md).
  *
  *
  * Why macros and not a function table

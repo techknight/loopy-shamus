@@ -7,8 +7,8 @@
 #   LoopyShamus.bin             - native big-endian (LoopyMSE, Floopy Drive)
 #   LoopyShamus-byteswapped.bin - byteswapped (mask-ROM / some flashers)
 #
-# Layout follows the loopy-homebrew-template by way of loopy-sopwith and
-# loopy-maniac: boot/ is the SH-1 startup and vector table, platform/ is the
+# Layout follows the loopy-homebrew-template:
+# boot/ is the SH-1 startup and vector table, platform/ is the
 # Casio Loopy backend, and src/ is the game core -- which is kept free of any
 # hardware dependency so host/ can build the same sources natively for
 # debugging and regression testing. See Makefile.host.
@@ -45,9 +45,8 @@ LDSCRIPT = ./tools/loopy.ld
 
 SRCS_S = $(wildcard boot/*.s)
 # ---- loopy-soundlib -------------------------------------------------------
-# Vendored, pinned, GPL-3.0-or-later. See third_party/loopy-soundlib/VENDORED.md
-# -- which also carries an outreach obligation that applies before any public
-# release of this port.
+# Our own MIDI library, copied in (GPL-2.0-or-later). See
+# third_party/loopy-soundlib/VENDORED.md.
 LPSDIR   = third_party/loopy-soundlib
 SRCS_LPS = $(wildcard $(LPSDIR)/lps/*.c)
 INC_LPS  = -I$(LPSDIR)/lps

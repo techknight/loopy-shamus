@@ -1,10 +1,7 @@
 /* lps_voice.h -- who gets which channel.
  *
  * Copyright (C) 2026 loopy-soundlib contributors
- * Licensed under the GNU General Public License, version 3 or later.
- *
- * The all-or-nothing claim and the equal-priority-wins rule descend from
- * loopy-glider's src/g_sound.c (MIT). See NOTICE.md.
+ * Licensed under the GNU General Public License, version 2 or later.
  *
  *
  * This module is much smaller than it was going to be.

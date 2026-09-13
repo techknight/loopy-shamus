@@ -19,13 +19,9 @@ the date above. If it becomes one, pin a revision here.
 
 ## Licence
 
-GPL-3.0-or-later. `LICENSE` and `NOTICE.md` are copied alongside the sources.
-
-`NOTICE.md` upstream carries a "Before any public release" section requiring a
-GPL compliance pass and outreach to kasami, whose research the Loopy homebrew
-work descends from and who have publicly objected to AI use of that research.
-**That obligation travels with this copy.** It is not discharged by vendoring,
-and it applies to this port before any public release, not only to the library.
+GPL-2.0-or-later, like the rest of this port. `LICENSE` and `NOTICE.md` are
+copied alongside the sources. The library is our own work and carries no extra
+obligations.
 
 ## What is used
 

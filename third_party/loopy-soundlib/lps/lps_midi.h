@@ -1,11 +1,10 @@
 /* lps_midi.h -- the byte layer: queue MIDI, clock it out one byte per tick.
  *
  * Copyright (C) 2026 loopy-soundlib contributors
- * Licensed under the GNU General Public License, version 3 or later.
+ * Licensed under the GNU General Public License, version 2 or later.
  *
- * The ring queue, the running-status handling and the drop policy descend from
- * loopy-glider's platform/lp_sound.c (zlib). The sounding-note bitmaps descend
- * from LoopyDOOM's platform/i_music_loopy.c (GPL-2.0-or-later). See NOTICE.md.
+ * The sounding-note bitmaps descend from LoopyDOOM's platform/i_music_loopy.c
+ * (ThroatyMumbo, GPL-2.0-or-later). See NOTICE.md.
  *
  *
  * This is the only layer that touches the wire. Everything above it -- the

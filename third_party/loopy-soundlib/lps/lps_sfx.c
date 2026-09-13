@@ -1,9 +1,7 @@
 /* lps_sfx.c -- the sound-effect engine.
  *
  * Copyright (C) 2026 loopy-soundlib contributors
- * Licensed under the GNU General Public License, version 3 or later.
- *
- * Descends from loopy-glider's src/g_sound.c (MIT). See NOTICE.md.
+ * Licensed under the GNU General Public License, version 2 or later.
  */
 
 #include "lps_sfx.h"

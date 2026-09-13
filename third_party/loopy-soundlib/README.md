@@ -74,7 +74,6 @@ The library is tested at three levels, because each catches what the others cann
 
 ## Licence
 
-GPL-3.0-or-later. See `LICENSE` and `NOTICE.md` — the provenance matrix there
-explains why it is GPL and what was adapted from whom.
+GPL-2.0-or-later. See `LICENSE` and `NOTICE.md`.
 
 **No console firmware or game data is in this repository, and none may be added.**

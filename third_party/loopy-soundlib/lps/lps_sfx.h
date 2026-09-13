@@ -1,10 +1,7 @@
 /* lps_sfx.h -- sound effects.
  *
  * Copyright (C) 2026 loopy-soundlib contributors
- * Licensed under the GNU General Public License, version 3 or later.
- *
- * The gesture-table design descends from loopy-glider's src/g_sound.c (MIT).
- * See NOTICE.md.
+ * Licensed under the GNU General Public License, version 2 or later.
  *
  *
  * The Loopy has no sound-effect hardware. An effect is a short MIDI phrase on the

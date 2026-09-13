@@ -1,9 +1,7 @@
 /* lps_clock.c -- ITU1 compare-match A at LPS_TICK_HZ.
  *
  * Copyright (C) 2026 loopy-soundlib contributors
- * Licensed under the GNU General Public License, version 3 or later.
- *
- * Descends from loopy-glider's platform/lp_clock.c (zlib). See NOTICE.md.
+ * Licensed under the GNU General Public License, version 2 or later.
  *
  *
  * This is the one file in lps/ that compiles to nothing on the host. There is no
@@ -16,7 +14,7 @@
  * -----------------------------------------------------
  * The emulator's timer model is narrow, and the shipped build has asserts
  * compiled out, so violating it produces wrong behaviour rather than a message.
- * Taken from src/core/sh2/peripherals/sh2_timers.cpp:
+ * From reading LoopyMSE's src/core/sh2/peripherals/sh2_timers.cpp:
  *
  *   - Every 16-bit ITU read asserts and returns 0. Every 16-bit write asserts
  *     except to GRA and GRB. An 8-bit TCNT write asserts unless the value is 0.

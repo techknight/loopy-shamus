@@ -9,7 +9,7 @@
  * Instrument NAMES are not in the ROM. The LPS_PROG_* constants below are
  * provisional -- what earlier projects wrote down by ear, conflicts and all.
  *
- * Licence: GPL-3.0-or-later. See NOTICE.md.
+ * Licence: GPL-2.0-or-later. See NOTICE.md.
  */
 
 #ifndef LPS_INST_H

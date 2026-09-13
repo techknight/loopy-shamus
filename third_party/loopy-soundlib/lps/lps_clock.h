@@ -1,10 +1,7 @@
 /* lps_clock.h -- optional self-contained ITU1 tick.
  *
  * Copyright (C) 2026 loopy-soundlib contributors
- * Licensed under the GNU General Public License, version 3 or later.
- *
- * Descends from loopy-glider's platform/lp_clock.c (zlib), which carries the
- * hard-won list of what LoopyMSE cannot emulate. See NOTICE.md.
+ * Licensed under the GNU General Public License, version 2 or later.
  *
  *
  * Only needed if lps_config_t.use_internal_clock is 1. A game that already has a

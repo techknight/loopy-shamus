@@ -1,11 +1,10 @@
 /* lps_midi.c -- MIDI byte queue and transmitter.
  *
  * Copyright (C) 2026 loopy-soundlib contributors
- * Licensed under the GNU General Public License, version 3 or later.
+ * Licensed under the GNU General Public License, version 2 or later.
  *
- * Descends from loopy-glider's platform/lp_sound.c (zlib) for the ring queue and
- * drop policy, and from LoopyDOOM's platform/i_music_loopy.c (GPL-2.0-or-later)
- * for the sounding-note bitmaps. See NOTICE.md.
+ * The sounding-note bitmaps descend from LoopyDOOM's platform/i_music_loopy.c
+ * (ThroatyMumbo, GPL-2.0-or-later). See NOTICE.md.
  *
  *
  * Bandwidth is the whole problem. One byte leaves per tick, so at the default

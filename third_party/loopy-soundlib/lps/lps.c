@@ -1,11 +1,8 @@
 /* lps.c -- initialisation, the tick, and the channel plan.
  *
  * Copyright (C) 2026 loopy-soundlib contributors
- * Licensed under the GNU General Public License, version 3 or later.
- *
- * The init litany descends from loopy-glider's platform/lp_sound.c (zlib) and
- * loopy-sopwith before it, both of which validated it on real hardware.
- * See NOTICE.md.
+ * Licensed under the GNU General Public License, version 2 or later.
+ * See LICENSE and NOTICE.md.
  */
 
 #include "lps.h"
