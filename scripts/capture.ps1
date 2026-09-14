@@ -2,16 +2,18 @@
 # screenshot the emulator window. Useful for checking rendering changes
 # without having to flash a cart.
 #
-# LoopyMSE and the Casio Loopy BIOS are not part of this repository. Point
-# -LoopyMSEPath at your own copy, or set the LOOPYMSE_PATH environment
-# variable. The folder is expected to contain Rupi.exe and the two BIOS files.
+# The emulator is the LoopyMSE-mouse build in ..\..\LoopyMSE-mouse (LoopyMSE.exe
+# beside loopymse.ini and the two BIOS images). Point -LoopyMSEPath elsewhere,
+# or set the LOOPYMSE_PATH environment variable, to use another copy. Neither
+# the emulator nor the BIOS is part of this repository.
 #
 # Usage:
-#   ./scripts/capture.ps1 -Rom ..\LoopySopwith.bin -Out title.png
-#   ./scripts/capture.ps1 -Rom ..\LoopySopwith.bin -Keys "ENTER,ENTER,W:3000,LEFT:900" -Shots 3
+#   ./scripts/capture.ps1 -Rom ..\LoopyShamus.bin -Out title.png
+#   ./scripts/capture.ps1 -Rom ..\LoopyShamus.bin -Keys "ENTER,ENTER,W:3000,LEFT:900" -Shots 3
 #
 # Keys are comma separated, from: ENTER UP DOWN LEFT RIGHT Z X A S Q W
-# (LoopyMSE's defaults: Enter=Start, Z=A, X=B, A=C, S=D, Q=L, W=R).
+# (as bound in the emulator's loopymse.ini: Enter=Start, Z=A, X=B, A=C, S=D,
+# Q=L, W=R).
 # Append ":milliseconds" to hold a key longer, e.g. "RIGHT:2000".
 
 param(
@@ -50,17 +52,22 @@ if (-not ("Win32Cap" -as [type])) {
 # Resolve the ROM before changing directory, so relative paths work.
 $romFull = (Resolve-Path -LiteralPath $Rom -ErrorAction Stop).Path
 
-if (-not $LoopyMSEPath) { $LoopyMSEPath = Join-Path $PSScriptRoot "..\..\LoopyMSE" }
-if (-not (Test-Path (Join-Path $LoopyMSEPath "Rupi.exe"))) {
-    Write-Error "Rupi.exe not found in '$LoopyMSEPath'. Pass -LoopyMSEPath or set LOOPYMSE_PATH."
+if (-not $LoopyMSEPath) { $LoopyMSEPath = Join-Path $PSScriptRoot "..\..\LoopyMSE-mouse" }
+if (-not (Test-Path (Join-Path $LoopyMSEPath "LoopyMSE.exe"))) {
+    Write-Error "LoopyMSE.exe not found in '$LoopyMSEPath'. Pass -LoopyMSEPath or set LOOPYMSE_PATH."
     exit 1
 }
+# BIOS names are resolved against the emulator folder; absolute paths pass through.
+if (-not [System.IO.Path]::IsPathRooted($Bios)) { $Bios = Join-Path $LoopyMSEPath $Bios }
+if (-not [System.IO.Path]::IsPathRooted($SoundBios)) { $SoundBios = Join-Path $LoopyMSEPath $SoundBios }
 
 $outDir = Get-Location
 Set-Location $LoopyMSEPath
 
-$p = Start-Process -FilePath .\Rupi.exe `
-    -ArgumentList $romFull, $Bios, $SoundBios `
+# The ROM is the only positional argument. --verbose is what makes the
+# emulator log serial bytes and the BM0_BUFFER_CTRL trace writes to cap_out.txt.
+$p = Start-Process -FilePath .\LoopyMSE.exe `
+    -ArgumentList "`"$romFull`"", '--bios', "`"$Bios`"", '--sound_bios', "`"$SoundBios`"", '--verbose' `
     -RedirectStandardOutput cap_out.txt -RedirectStandardError cap_err.txt `
     -PassThru -NoNewWindow
 

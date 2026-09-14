@@ -22,8 +22,8 @@ worth reading before assuming any particular behaviour came from the cartridge.
 
 ## What is not here
 
-The cartridge image, the Casio Loopy BIOS, and the LoopyMSE emulator are not
-part of this repository and none may be added. Supply your own:
+The cartridge image, the Casio Loopy BIOS, and the emulator are not part of
+this repository and none may be added. Supply your own:
 
     vic20/Shamus (Japan, USA) (En).a0     # or set SHAMUS_ROM
 
@@ -55,9 +55,13 @@ rejects `-m1`.
 
     scripts/run-emu.sh LoopyShamus.bin
 
-Point `LOOPYMSE_PATH` at a folder containing `Rupi.exe` plus the two BIOS
-images. For screenshots and scripted input, `scripts/capture.ps1` drives the
-emulator from Windows.
+The emulator is the LoopyMSE-mouse build expected in `../LoopyMSE-mouse`
+(beside this tree): `LoopyMSE.exe` with `loopymse.ini` and the two BIOS
+images `hd6437021.lsi302` and `hn62434fa.lsi352` next to it. Set
+`LOOPYMSE_PATH` to use a copy elsewhere. For screenshots and scripted input,
+`scripts/capture.ps1` drives the emulator from Windows; `scripts/record-emu.ps1`
+records it. Both pass `--verbose`, which is what turns on the serial and
+trace-register logging below.
 
 Building with `TRACE=1` emits boot checkpoints to a scratch VDP register,
 which LoopyMSE logs as `BM0_BUFFER_CTRL` writes. That channel survives a hard

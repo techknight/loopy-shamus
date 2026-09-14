@@ -2,16 +2,18 @@
 #
 # Launch LoopyMSE with a ROM, from WSL (via Windows interop) or Linux.
 #
-# LoopyMSE and the Casio Loopy BIOS are not part of this repository. Set
-# LOOPYMSE_PATH to a folder containing Rupi.exe (or LoopyMSE), plus the two
-# BIOS images hd6437021.lsi302 and hn62434fa.lsi352.
+# The emulator is the LoopyMSE-mouse build in ../../LoopyMSE-mouse relative to
+# this script: LoopyMSE.exe (or a native LoopyMSE binary) with loopymse.ini and
+# the two BIOS images hd6437021.lsi302 and hn62434fa.lsi352 beside it. Set
+# LOOPYMSE_PATH to use a copy elsewhere. Neither the emulator nor the BIOS is
+# part of this repository.
 #
-# Usage: scripts/run-emu.sh LoopyCirclePop.bin
+# Usage: scripts/run-emu.sh LoopyShamus.bin
 #
 set -e
 
 ROM="${1:?usage: run-emu.sh <rom.bin>}"
-DIR="${LOOPYMSE_PATH:-/mnt/g/LoopySopwith/LoopyMSE}"
+DIR="${LOOPYMSE_PATH:-$(cd "$(dirname "$0")/../.." && pwd)/LoopyMSE-mouse}"
 
 BIOS=hd6437021.lsi302
 SBIOS=hn62434fa.lsi352
@@ -24,11 +26,14 @@ fi
 ROM_ABS="$(realpath "$ROM")"
 cd "$DIR"
 
-if [ -x ./Rupi.exe ] || [ -f ./Rupi.exe ]; then
-    exec ./Rupi.exe "$(wslpath -w "$ROM_ABS" 2>/dev/null || echo "$ROM_ABS")" "$BIOS" "$SBIOS"
+# The ROM is the only positional argument; --verbose enables the serial and
+# trace-register logging the tools read.
+if [ -f ./LoopyMSE.exe ]; then
+    exec ./LoopyMSE.exe "$(wslpath -w "$ROM_ABS" 2>/dev/null || echo "$ROM_ABS")" \
+        --bios "$BIOS" --sound_bios "$SBIOS" --verbose
 elif [ -x ./LoopyMSE ]; then
-    exec ./LoopyMSE "$ROM_ABS" "$BIOS" "$SBIOS"
+    exec ./LoopyMSE "$ROM_ABS" --bios "$BIOS" --sound_bios "$SBIOS" --verbose
 else
-    echo "No emulator executable found in $DIR" >&2
+    echo "No LoopyMSE executable found in $DIR" >&2
     exit 1
 fi

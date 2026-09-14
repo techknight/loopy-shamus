@@ -39,15 +39,18 @@ if (-not ("Win32Rec" -as [type])) {
 $romFull = (Resolve-Path -LiteralPath $Rom -ErrorAction Stop).Path
 $outFull = Join-Path (Get-Location) $Out
 
-if (-not $LoopyMSEPath) { $LoopyMSEPath = Join-Path $PSScriptRoot "..\..\LoopyMSE" }
-if (-not (Test-Path (Join-Path $LoopyMSEPath "Rupi.exe"))) {
-    Write-Error "Rupi.exe not found in '$LoopyMSEPath'. Pass -LoopyMSEPath or set LOOPYMSE_PATH."
+# The emulator is the LoopyMSE-mouse build in ..\..\LoopyMSE-mouse; see capture.ps1.
+if (-not $LoopyMSEPath) { $LoopyMSEPath = Join-Path $PSScriptRoot "..\..\LoopyMSE-mouse" }
+if (-not (Test-Path (Join-Path $LoopyMSEPath "LoopyMSE.exe"))) {
+    Write-Error "LoopyMSE.exe not found in '$LoopyMSEPath'. Pass -LoopyMSEPath or set LOOPYMSE_PATH."
     exit 1
 }
+if (-not [System.IO.Path]::IsPathRooted($Bios)) { $Bios = Join-Path $LoopyMSEPath $Bios }
+if (-not [System.IO.Path]::IsPathRooted($SoundBios)) { $SoundBios = Join-Path $LoopyMSEPath $SoundBios }
 
 Push-Location $LoopyMSEPath
-$p = Start-Process -FilePath .\Rupi.exe `
-    -ArgumentList $romFull, $Bios, $SoundBios `
+$p = Start-Process -FilePath .\LoopyMSE.exe `
+    -ArgumentList "`"$romFull`"", '--bios', "`"$Bios`"", '--sound_bios', "`"$SoundBios`"", '--verbose' `
     -RedirectStandardOutput rec_out.txt -RedirectStandardError rec_err.txt `
     -PassThru -NoNewWindow
 Pop-Location
