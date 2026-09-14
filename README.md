@@ -121,8 +121,8 @@ emulator cannot show you.
 **Audio.** The Loopy's only sound hardware is an NEC uPD937 wavetable synth
 driven by MIDI over SCI1, transmit-only. There is no CPU-programmable PCM
 path, so the VIC's pulse and noise voices cannot be reproduced as waveforms --
-only approximated with the fixed presets in Casio's ROM. This lands late, via
-loopy-soundlib.
+only approximated with the fixed presets in Casio's ROM, through the sound
+driver in `platform/lps/`.
 
 ## Tools
 
@@ -248,7 +248,7 @@ from the cartridge, which is what makes the agreement worth anything.
       outstanding. See `docs/GAMEPLAY.md`
 - [x] **Phase 6** — title screen; text drawn as pixels from the VIC character
       ROM, exactly as `sub_B6AB` does
-- [x] **Phase 7** — audio over a vendored loopy-soundlib. Shot, explosion and
+- [x] **Phase 7** — audio over the sound driver in `platform/lps/`. Shot, explosion and
       pickup triggers plus the title theme, all verified as real MIDI on the
       wire. The VIC tuning constant is pinned against a VICE recording, so the
       song is scored rather than guessed. Instrument choice is the one thing

@@ -8,15 +8,16 @@ below is original to the port's author.
 
 ## Third-party components
 
-- `boot/`, `include/`, the linker scripts in `tools/` and `platform/serial.c`
-  are based on Kasami's
+- `boot/`, `include/`, the linker scripts in `tools/`, `platform/serial.c` and
+  the SCI1 register setup in `platform/lps/lps_port.h` are based on Kasami's
   [loopy-homebrew-template](https://github.com/kasamikona/loopy-homebrew-template),
   under the zlib licence (`LICENSE-loopy-template.txt`). Altered files are
   marked as such.
-- `third_party/loopy-soundlib/` is our own MIDI library (GPL-2.0-or-later).
-  Its sequencer's event-stream design and sounding-note bitmaps follow
-  [LoopyDOOM](https://github.com/ThroatyMumbo/LoopyDOOM) (ThroatyMumbo,
-  GPL-2.0-or-later); see its `NOTICE.md`.
+- The sound driver in `platform/lps/` is the author's own loopy-soundlib
+  (GPL-2.0-or-later). Its sequencer's event-stream design (`lps_seq.*`) and
+  sounding-note bitmaps (`lps_midi.*`) are adapted from
+  [LoopyDOOM](https://github.com/ThroatyMumbo/LoopyDOOM)'s
+  `platform/i_music_loopy.c` (ThroatyMumbo, GPL-2.0-or-later).
 
 ## Game data
 

@@ -1,7 +1,7 @@
 //
 // Shamus for the Casio Loopy
 //
-// Sound backend, over loopy-soundlib.
+// Sound backend, over the sound driver in platform/lps.
 //
 // The Loopy's only sound hardware is an NEC uPD937 wavetable synth, driven
 // exclusively by MIDI bytes clocked out SH-1 SCI1 at 31250 baud, transmit
@@ -29,7 +29,7 @@
 
 #include "shamus_music.h"
 
-// Retail census finding, from loopy-soundlib's own research across seven
+// Retail census finding, from decoding the MIDI of seven
 // commercial Loopy titles: effects go to MIDI channel 2 and music does not.
 // Following that convention costs nothing and keeps the two from fighting over
 // voice allocation.

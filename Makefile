@@ -44,22 +44,16 @@ ELF    = ./LoopyShamus.elf
 LDSCRIPT = ./tools/loopy.ld
 
 SRCS_S = $(wildcard boot/*.s)
-# ---- loopy-soundlib -------------------------------------------------------
-# Our own MIDI library, copied in (GPL-2.0-or-later). See
-# third_party/loopy-soundlib/VENDORED.md.
-LPSDIR   = third_party/loopy-soundlib
-SRCS_LPS = $(wildcard $(LPSDIR)/lps/*.c)
-INC_LPS  = -I$(LPSDIR)/lps
-# ---------------------------------------------------------------------------
-
-SRCS_C = $(wildcard boot/*.c) $(wildcard platform/*.c) $(wildcard src/*.c)          $(SRCS_LPS)
+# The sound driver (platform/lps/) is part of this project.
+SRCS_C = $(wildcard boot/*.c) $(wildcard platform/*.c) $(wildcard src/*.c) \
+         $(wildcard platform/lps/*.c)
 
 OBJS = $(patsubst %.s,$(OBJDIR)/%.o,$(SRCS_S)) \
        $(patsubst %.c,$(OBJDIR)/%.o,$(SRCS_C))
 
 OPTIMIZE = -O2
 
-INCLUDES = -Iinclude -Iplatform -Isrc $(INC_LPS)
+INCLUDES = -Iinclude -Iplatform -Iplatform/lps -Isrc
 
 CFLAGS  = $(OPTIMIZE) -g -gdwarf-4
 # -m1 selects the SH-1 ISA. -mrenesas is not optional: without it,

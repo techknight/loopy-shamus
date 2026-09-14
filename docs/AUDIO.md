@@ -41,16 +41,16 @@ explosions make one noise rather than seven. Reproduced.
 
 ## How it is wired
 
-`loopy-soundlib`, vendored and pinned under `third_party/`. See
-`third_party/loopy-soundlib/VENDORED.md` -- which also records an upstream
-obligation that applies to this port before any public release.
+The sound driver in `platform/lps/` (the author's own loopy-soundlib): the
+MIDI queue, the sequencer and the effect engine. The two parts adapted from
+LoopyDOOM are credited in `NOTICE.md`.
 
-The library can drive its own clock from ITU1 compare-match A, but this port
+The driver can drive its own clock from ITU1 compare-match A, but this port
 already runs ITU1 at 500 Hz for input and timing, so `use_internal_clock` is 0
-and `LPS_Tick()` is called from `LP_SoundTick()`. Upstream documents that as a
-first-class path.
+and `LPS_Tick()` is called from `LP_SoundTick()`. That is a first-class path,
+not a fallback.
 
-Effects go to **MIDI channel 2**, following loopy-soundlib's own census of
+Effects go to **MIDI channel 2**, following a census of
 seven retail Loopy titles: in every one, effects use channel 2 and music does
 not.
 
@@ -124,7 +124,7 @@ derived by the relation above. The raw values stay, because they are the source
 data.
 
 `platform/lp_sound.c` plays it: melody on MIDI channel 0, bass on channel 1,
-effects still on 2 as loopy-soundlib's census recommends. The player follows
+effects still on 2 as the retail census recommends. The player follows
 `sub_AAA5` -- four ticks a note, eight at positions `$1B`, `$20` and `$25`, 188
 ticks to the loop.
 
