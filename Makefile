@@ -116,6 +116,13 @@ ifeq ($(CHEAT),1)
 CFLAGS += -DLP_CHEAT
 endif
 
+# The Sticker Shock splash before the title (platform/lp_splash.c). SPLASH=0
+# leaves it out, for a test ROM that should get to the game at once.
+SPLASH ?= 1
+ifeq ($(SPLASH),0)
+CFLAGS += -DLP_NO_SPLASH
+endif
+
 # Extra flags from the command line, for a diagnostic build.
 CFLAGS += $(CFLAGS_EXTRA)
 
@@ -125,7 +132,7 @@ CFLAGS += $(CFLAGS_EXTRA)
 # ROM. The set of switches is stamped into a sentinel every object depends
 # on; its timestamp moves only when the set changes. (Pattern from LoopyDOOM.)
 .DEFAULT_GOAL := all
-FLAGSIG := SRAMSIZE=$(SRAMSIZE) STACKSIZE=$(STACKSIZE) OPTIMIZE=$(OPTIMIZE) AUTOPILOT=$(AUTOPILOT) TRACE=$(TRACE) PROFILE=$(PROFILE) PROFFINE=$(PROFFINE) CHEAT=$(CHEAT) EXTRA=$(CFLAGS_EXTRA)
+FLAGSIG := SRAMSIZE=$(SRAMSIZE) STACKSIZE=$(STACKSIZE) OPTIMIZE=$(OPTIMIZE) AUTOPILOT=$(AUTOPILOT) TRACE=$(TRACE) PROFILE=$(PROFILE) PROFFINE=$(PROFFINE) CHEAT=$(CHEAT) SPLASH=$(SPLASH) EXTRA=$(CFLAGS_EXTRA)
 .PHONY: force
 force:
 $(OBJDIR)/.flags: force
@@ -157,7 +164,20 @@ LIBS = -lc
 # build directory.
 GEN_HEADERS = src/shamus_gfx.h src/shamus_text.h src/shamus_music.h src/shamus_rooms.h src/shamus_font.h
 
-.PHONY: all clean rom dump gen
+# The version the splash shows: the newest v* tag in the git history, by
+# tools/version.py, which rewrites the header only when the text changes.
+# `make gen` refreshes it every time, in the source tree where .git is; the
+# file rule is for a build that starts without one.
+GEN_VERSION = src/shamus_version.h
+GEN_HEADERS += $(GEN_VERSION)
+
+.PHONY: all clean rom dump gen version
+
+version:
+	python3 tools/version.py $(GEN_VERSION)
+
+$(GEN_VERSION):
+	python3 tools/version.py $@
 
 # An extractor that throws has already truncated the header it was writing;
 # without this make keeps the stump, calls it up to date, and the build goes
@@ -166,7 +186,7 @@ GEN_HEADERS = src/shamus_gfx.h src/shamus_text.h src/shamus_music.h src/shamus_r
 
 all: rom
 
-gen: $(GEN_HEADERS)
+gen: version $(GEN_HEADERS)
 
 src/shamus_gfx.h: tools/extract_gfx.py tools/vicrom.py
 	python3 tools/extract_gfx.py --c > $@

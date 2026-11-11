@@ -21,6 +21,7 @@
 #include "lp_platform_shamus.h"
 #include "lp_clock.h"
 #include "lp_profile.h"
+#include "lp_splash.h"
 
 #include "shamus.h"
 
@@ -113,6 +114,12 @@ int main(void)
 	LP_ClockInit();
 
 	LP_TRACE(3);
+
+	// The Sticker Shock splash, the port's own, before anything of the
+	// game's (platform/lp_splash.c). SPLASH=0 leaves it out.
+#ifndef LP_NO_SPLASH
+	LP_Splash();
+#endif
 
 	shamus_game_init(&game, DIFFICULTY);
 

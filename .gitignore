@@ -22,6 +22,8 @@ __pycache__/
 /src/shamus_music.h
 /src/shamus_rooms.h
 /src/shamus_font.h
+# Generated from the newest v* tag
+/src/shamus_version.h
 
 # Host harness binary
 /shamushost

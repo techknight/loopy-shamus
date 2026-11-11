@@ -1,27 +1,36 @@
-# Notices
+# Notices and attribution
 
-## Licence
+This port is licensed **GPL-2.0-or-later**; the full text is in `COPYING`.
 
-Shamus for the Casio Loopy is licensed under the GNU General Public License,
-version 2 or later (GPL-2.0-or-later); see `COPYING`. Everything not listed
-below is original to the port's author.
-
-## Third-party components
-
-- `boot/`, `include/`, the linker scripts in `tools/`, `platform/serial.c` and
-  the SCI1 register setup in `platform/lps/lps_port.h` are based on Kasami's
-  [loopy-homebrew-template](https://github.com/kasamikona/loopy-homebrew-template),
-  under the zlib licence (`LICENSE-loopy-template.txt`). Altered files are
-  marked as such.
-- The sound driver in `platform/lps/` is the author's own loopy-soundlib
-  (GPL-2.0-or-later). Its sequencer's event-stream design (`lps_seq.*`) and
-  sounding-note bitmaps (`lps_midi.*`) are adapted from
-  [LoopyDOOM](https://github.com/ThroatyMumbo/LoopyDOOM)'s
-  `platform/i_music_loopy.c` (ThroatyMumbo, GPL-2.0-or-later).
-
-## Game data
+Nothing from *Shamus* -- code, graphics, text, tables, music or sound -- is
+in this repository, apart from two screenshots of the port running
+(`docs/title.png`, `docs/gameplay.png`), shown to illustrate it. Every such
+thing is extracted at build time from a cartridge image the user supplies
+(see README.md).
 
 *Shamus* was written by Tom Griner and published by HES under licence from
-Synapse Software, 1983. No cartridge image, VIC-20 character ROM or Loopy BIOS
-is distributed with this port; the tools read your own copies and verify them
-by hash.
+Synapse Software, 1983. VIC-20 is a trademark of Commodore; Loopy is a
+trademark of Casio Computer Co., Ltd. This port is not affiliated with or
+endorsed by any of them.
+
+## Third-party code
+
+| Path | Origin | Licence |
+|---|---|---|
+| `boot/`, `include/`, `tools/*.ld`, `tools/fixrom.py`, `platform/serial.c`, the SCI1 setup in `platform/lps/lps_port.h` | [Kasami's loopy-homebrew-template](https://github.com/kasamikona/loopy-homebrew-template), altered for this port | zlib (notice in `LICENSE-loopy-template.txt`); alterations GPL-2.0-or-later |
+| the event-stream sequencer and sounding-note bitmaps in `platform/lps/lps_seq.*` and `platform/lps/lps_midi.*` | adapted from [LoopyDOOM](https://github.com/ThroatyMumbo/LoopyDOOM)'s `platform/i_music_loopy.c` | GPL-2.0-or-later |
+| the splash's lettering in `platform/lp_splash_art.h` | [Home Video](https://ggbot.itch.io/home-video-font) and [Public Pixel](https://ggbot.itch.io/public-pixel-font) by GGBotNet, from the author's loopy-photo-cart's tables of them | CC0 1.0 |
+| the Sticker Shock mark (`platform/lp_splash_art.h`) and badge (`docs/badge-event.svg`) | the author's Sticker Shock event (loopystickershock.com) | the author's own |
+
+The Loopy backend (`platform/lp_*`), the build and capture scripts, the
+splash (`platform/lp_splash.c`, `tools/lp_splash_gen.py`, `tools/version.py`)
+and the sound library (`platform/lps/`) come from the author's other Loopy
+ports and sound library, all GPL-2.0-or-later. Everything else is this
+port's own work, GPL-2.0-or-later.
+
+The cartridge image, the VIC-20 character ROM and the Casio Loopy BIOS are
+proprietary and are never vendored or redistributed; the tools read your own
+copies and verify them by hash. The emulators used for verification
+(LoopyMSE, VICE) are separate projects with their own licences and are not
+part of this repository. LoopyMSE was a source of facts about the Loopy's
+hardware; none of its code is used here.

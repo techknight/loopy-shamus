@@ -377,9 +377,53 @@ void LP_VideoBlit(void)
 	pend[back_page] = 0;
 }
 
+// Palette entries waiting for the blank. A palette write during the picture
+// leaves snow on a console (LoopyMSE shows none), so the splash's fade hands
+// its colours over here and LP_VideoFlip writes them after the vsync. The
+// game itself never changes a colour after init.
+#define STAGE_MAX 8
+static uint16_t stage_pal[STAGE_MAX];
+static uint8_t stage_n;         // entries waiting, 0 for none
+static uint8_t stage_restore;   // the game's own palette is to go back
+
+void LP_VideoStagePalette(const uint16_t *pal, unsigned n)
+{
+	unsigned i;
+
+	if (!pal) {
+		stage_n = 0;
+		stage_restore = 1;
+		return;
+	}
+	if (n > STAGE_MAX)
+		n = STAGE_MAX;
+	for (i = 0; i < n; ++i)
+		stage_pal[i] = pal[i];
+	stage_n = (uint8_t) n;
+}
+
+void LP_VideoTouchAll(void)
+{
+	pend[0] = pend[1] = (1u << (FB_H / BLIT_ROWS_PER_BURST)) - 1;
+}
+
 void LP_VideoFlip(void)
 {
 	bios_vsync();
+
+	if (stage_n) {
+		unsigned i;
+
+		VDP.BACKDROP_A = stage_pal[0];
+		VDP.BACKDROP_B = stage_pal[0];
+		for (i = 1; i < stage_n; ++i)
+			VDP.PALETTE[i] = stage_pal[i];
+		stage_n = 0;
+	}
+	if (stage_restore) {
+		PaletteInit();
+		stage_restore = 0;
+	}
 
 	// The flip: one 16-bit store. The VDP re-reads BM_SCROLLY every
 	// scanline and nothing latches it, so a mid-frame write is a raster

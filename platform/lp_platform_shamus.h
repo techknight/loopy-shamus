@@ -45,6 +45,15 @@ void LP_VideoClear(void);
 void LP_VideoBlit(void);
 void LP_VideoFlip(void);
 
+// For the splash, which draws straight into the framebuffer in colours of its
+// own. Stage `n` palette entries to be written in the next LP_VideoFlip's
+// blank: pal[0] is the backdrop, pal[1..n-1] entries 1 up (eight at most).
+// A null `pal` stages the game's own palette back.
+void LP_VideoStagePalette(const uint16_t *pal, unsigned n);
+
+// Mark the whole framebuffer as needing to reach both pages.
+void LP_VideoTouchAll(void);
+
 // PROFILE=1 builds only: opaque text in the picture's border, for the
 // profiler's readout. Framebuffer coordinates; keep x out of the playfield.
 void LP_VideoBorderText(int x, int y, const char *s);

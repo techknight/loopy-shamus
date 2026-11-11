@@ -1,293 +1,185 @@
-# Shamus for the Casio Loopy
+# Loopy Shamus
 
-A native port of the VIC-20 cartridge release of *Shamus* (Synapse Software /
-HES, 1983, Tom Griner) to the Casio Loopy.
+[![Part of Sticker Shock](docs/badge-event.svg)](https://loopystickershock.com/)
 
-There is no source code for the original, so this is not a recompile or a
-source port. It is a reimplementation across a complete change of
-architecture: 6502 to SH-1, and VIC-I character-cell video to the Loopy VDP.
-The original's behaviour is recovered by disassembling the cartridge, and its
-artwork is extracted from it directly.
+A port of *Shamus* to the Casio Loopy: the VIC-20 cartridge release
+(Synapse Software / HES, 1983, by Tom Griner), all 32 rooms of both levels
+and the Shadow's Lair.
 
-**Status: playable.** The ROM builds, boots and runs on real Loopy video, and
-the maze is now a maze: the d-pad moves the player, A fires, enemies spawn and
-hunt using the original's own placement rules and AI, walls kill, and walking
-off an edge takes you to the next of the 32 rooms. Reaching the exit ends the
-level. Everything is XOR-drawn and erased exactly as the original does it.
+There is no source code for the original, so this is not a recompile. The
+game is reimplemented from a disassembly of the cartridge, routine by
+routine, across a complete change of machine: 6502 to SH-1, and the VIC's
+character-cell video to the Loopy's bitmap. The ROM this builds boots to
+the title with its theme, and plays from there as the cartridge does:
+walls that kill, three kinds of enemy in pools of seven, keys and
+keyholes, the Mystery's gamble, both Shadows, and the level-complete
+fanfare.
 
-D cycles the difficulty on the title. A `CHEAT=1` build also maps L and R to
-a room tour, which is a debug affordance rather than the game.
+![The title screen](docs/title.png) ![Room 0 of level one](docs/gameplay.png)
 
-What is recovered and what is a stand-in is documented in `docs/GAMEPLAY.md` --
-worth reading before assuming any particular behaviour came from the cartridge.
+Nothing from the game is in this repository but those two screenshots: no
+code, graphics, text, music or room data. Everything is extracted at build
+time from a cartridge image you supply.
 
-## What is not here
+## What the port adds and changes
 
-The cartridge image, the Casio Loopy BIOS, and the emulator are not part of
-this repository and none may be added. Supply your own:
+The game is the cartridge's. What differs:
 
-    vic20/Shamus (Japan, USA) (En).a0     # or set SHAMUS_ROM
+- **The Sticker Shock screen.** Before the title, the screen fades in to
+  the Sticker Shock event's mark, name and address, with the build's
+  version (the newest `vX.Y` tag) at the lower right, holds two seconds and
+  fades out. `SPLASH=0` builds without it.
 
-Every tool verifies the cartridge by MD5 and SHA-1 before reading it, so a
-wrong dump fails loudly instead of producing subtly wrong assets.
+  <img src="docs/splash.png" width="280" alt="The Sticker Shock screen: the event's mark, name and address on navy">
+
+- **The difficulty is on the D button.** On the title, D steps through
+  Beginner to Expert.
+- **The title remembers your difficulty.** Killing the Shadow forces the
+  game to Expert, and the cartridge leaves the title there afterwards. The
+  port puts back the setting the game was started on.
+- **The sound is the Loopy's.** Its only sound hardware is a MIDI-driven
+  wavetable synth with fixed presets, so the VIC's pulse and noise voices
+  are scored for it, not reproduced: the title theme at the cartridge's own
+  pitches and tempo, the effects as close gestures. (`docs/AUDIO.md`.)
+- **The random numbers differ.** The routine is the cartridge's, but it
+  stirs in the VIC's raster position, which the Loopy does not have; the
+  Loopy's own raster and pad lines stand in.
+
+`docs/FIDELITY.md` is the long version: what was checked against the
+cartridge and how, and everything that was got wrong along the way.
+
+## What you need
+
+- Your own dump of the **Shamus** cartridge for the VIC-20, the Japan/USA
+  release, as an 8 KB image of the `$A000` block. The build checks it by
+  hash and reads nothing else of the game's:
+
+  | Image | SHA-1 |
+  |---|---|
+  | Shamus (Japan, USA) (En).a0 | `e8ac7374bd5292edec15848660c64dcc3c748642` |
+
+  Put it in `../vic20` (beside this repository) under that name, or point
+  `SHAMUS_ROM` at it.
+- The **VIC-20 character ROM** (901460-03, MD5
+  `d390e340e94e1bef0f2fdfe9fa850993`), which is where the cartridge gets
+  its lettering. Any file name in `../vic20` will do, since it is found by
+  hash; `VIC_CHAR_ROM` names one elsewhere.
+- Linux, macOS or WSL2 with GNU make, python3, git, rsync and dd, and a
+  native C compiler for the host tests. On Windows, clone and build from a
+  WSL2 shell.
+- The [Wonderful Toolchain](https://wonderful.asie.pl/)'s `sh-elf-gcc`;
+  `scripts/setup-toolchain.sh` installs it. The build finds it in
+  `/opt/wonderful` or `~/wonderful`.
 
 ## Building
 
-The toolchain is SH-1, big-endian, from the [Wonderful
-Toolchain](https://wonderful.asie.pl/). Linux or WSL2 only.
+    scripts/build.sh
 
-    scripts/setup-toolchain.sh      # once
-    scripts/build.sh                # -> LoopyShamus.bin
+produces
 
-`scripts/build.sh` finds the toolchain in `/opt/wonderful` or `~/wonderful`.
-When the tree lives on a Windows drive it builds against a WSL-native copy
-first, because drvfs is slower than the compile.
+- `LoopyShamus.bin`: native byte order, for LoopyMSE and the Floopy Drive
+- `LoopyShamus-byteswapped.bin`: word-swapped, for tools that expect that
+- `LoopyShamus.elf`: the same with DWARF, for debugging
 
-Two images are produced: `LoopyShamus.bin`, native big-endian, for LoopyMSE
-and the Floopy Drive; and `LoopyShamus-byteswapped.bin` for tooling that wants
-word-swapped images.
+Arguments go on to make. The switches, any of which rebuilds everything
+when it changes (they are stamped into `obj/.flags`):
 
-`-mrenesas` is not optional. Without it `__attribute__((interrupt_handler))`
-generates the wrong prologue and the calling convention stops matching the
-BIOS. A Dreamcast SH-4 toolchain will not work: it is little-endian and
-rejects `-m1`.
+| Switch | What it builds |
+|---|---|
+| `SPLASH=0` | no Sticker Shock screen |
+| `CHEAT=1` | L and R tour the rooms, both levels and the Lair |
+| `AUTOPILOT=1` | a replay script in place of the pad (`platform/lp_autopilot.c`) |
+| `PROFILE=1` | frame times drawn in the border (`platform/lp_profile.c`) |
+| `PROFFINE=1` | the same at microsecond grain; console only |
+| `TRACE=1` | boot checkpoints on a VDP scratch register, which LoopyMSE logs |
 
-## Running
+A tree on a Windows drive (`/mnt/...`) is built from a copy in
+`~/.cache/loopy-shamus-build`, because compiling on the Windows drive is
+slow; the ROMs are copied back.
 
-    scripts/run-emu.sh LoopyShamus.bin
+## Playing
 
-The emulator is the LoopyMSE-mouse build expected in `../LoopyMSE-mouse`
-(beside this tree): `LoopyMSE.exe` with `loopymse.ini` and the two BIOS
-images `hd6437021.lsi302` and `hn62434fa.lsi352` next to it. Set
-`LOOPYMSE_PATH` to use a copy elsewhere. For screenshots and scripted input,
-`scripts/capture.ps1` drives the emulator from Windows; `scripts/record-emu.ps1`
-records it at 60 fps. Neither needs the emulator's window in front or takes
-the focus: pictures are the window drawing itself (`PrintWindow`) and keys
-are messages posted to it, so the screen is never grabbed. Output goes to
-`../screenshots/`. Both pass `--verbose`, which is what turns on the serial
-and trace-register logging below, and `capture.ps1 -Native` shoots the raw
-280x240 raster for anything that is to be measured.
+Write `LoopyShamus.bin` to a Floopy Drive, or open it in LoopyMSE
+(`scripts/run-emu.sh LoopyShamus.bin`; LoopyMSE and the Loopy BIOS images
+it needs are not part of this repository).
 
-Building with `TRACE=1` emits boot checkpoints to a scratch VDP register,
-which LoopyMSE logs as `BM0_BUFFER_CTRL` writes. That channel survives a hard
-hang, which the serial port does not:
+| Loopy | What it does |
+|---|---|
+| D-pad | walk, two pixels a step; aim, while A is held |
+| A | fire. Holding it stops you walking, so the pad aims; each new direction is a shot |
+| D | on the title, the next difficulty |
+| A, on the title | start |
 
-    scripts/build.sh TRACE=1
+Walls kill, and so does everything that moves. Keys and keyholes are taken
+by standing on them, and an unopened keyhole leaves a wall across its room.
+Beyond level two is the Shadow's Lair, where twenty shots finish it.
 
-Build switches (`TRACE`, `AUTOPILOT`, `PROFILE`, `PROFFINE`, `CHEAT`) are
-stamped into `obj/.flags`, so changing one rebuilds everything; no `clean`
-is needed between them.
+## The rules of this port
 
-## Layout
-
-    boot/       SH-1 startup and vector table
-    platform/   the Casio Loopy backend
-    src/        the game core -- no hardware dependencies
-    host/       desktop harness, builds src/ natively
-    tools/      extraction and asset pipeline (Python)
-    scripts/    build, toolchain, emulator wrappers
-    docs/       what the cartridge contains, and how this machine works
-
-`src/` is kept free of any hardware dependency so `host/` can build the same
-sources natively. That is what makes desktop regression testing and a
-pixel-exact reference renderer possible, and it is the convention this project
-inherits from its siblings.
-
-## Approach
-
-**Video.** Shamus looks like a character-cell game and is not one. It programs
-the VIC for 22x11 cells of 8x16, then gives *every* cell its own character and
-uses the 4 KB character generator as a framebuffer, XOR-ing pixel-shifted
-bitmaps into the character definitions and carrying bits across cell edges.
-That is what gives it pixel-accurate movement on a character display. See
-`docs/VIDEO.md` for the evidence.
-
-So the port uses a software framebuffer presented with a DMA blit, which is
-what the original is doing anyway:
-
-    framebuffer[256 * 176]   8bpp, ~45 KB work RAM
-      |  DMAC ch0, 16-row bursts
-      v
-    BITMAP_VRAM, BM_MODE_8BPP_SHARED
-      |
-    page flip = one 16-bit store to BM_SCROLLY[0]
-
-The surface is full-width because `BM_MODE_8BPP_SHARED` fixes the VRAM stride
-at 256; `BM_WIDTH` bounds the visible window and does not change it. The
-176x176 playfield is inset at x=40, and the VIC's black border is just the
-columns either side.
-
-Colour stays cell-granular, because the VIC's colour RAM gives each 8x16 cell
-one foreground from eight hires colours. That constraint is reproduced, not
-relaxed. Palette index 0 is never drawn -- the bitmap layer skips it and
-`BACKDROP_A` shows through -- which is exactly the VIC's global background.
-
-Which colours a room's walls take is per room and per orientation, from
-`sub_A358` and `sub_A369`. The second of those indexes a table that turns out
-to be the first one's own machine code; see `docs/GAMEPLAY.md`.
-
-**Sprites are not used**; the original draws into its framebuffer. OAM is
-parked at init regardless: real hardware powers up with it full of DRAM
-garbage and LoopyMSE clears it for you, so skipping that produces a bug the
-emulator cannot show you.
-
-**Audio.** The Loopy's only sound hardware is an NEC uPD937 wavetable synth
-driven by MIDI over SCI1, transmit-only. There is no CPU-programmable PCM
-path, so the VIC's pulse and noise voices cannot be reproduced as waveforms --
-only approximated with the fixed presets in Casio's ROM, through the sound
-driver in `platform/lps/`.
-
-## Tools
-
-    tools/vicrom.py         cartridge access, hash-verified
-    tools/vicchar.py        VIC-20 character ROM, found by hash
-    tools/extract_text.py   screen-code text
-    tools/extract_gfx.py    glyph blocks and frame tables
-    tools/extract_rooms.py  rooms (--report, --ascii N, --png, --c)
-    tools/extract_music.py  the note table and its player
-    tools/dis6502.py        recursive-descent disassembler (--report, --listing, --xref)
-    tools/gen_charset.py    VIC 1bpp -> Loopy 4bpp tiles
-    tools/vice_dump.mon     VICE monitor script, dumps live RAM
-    tools/vice_lair.mon     forces $9C to 2, so the Lair can be captured
-    tools/vice_gate.mon     forces $59 to $1B, for room $1B's gate
-    tools/dump_rooms.py     dumps the original's screen and colour RAM per room
-    tools/compare_cells.py  diffs that against the port, cell by cell
-    tools/dump_title.mon    dumps the original's title framebuffer
-    tools/compare_title.py  diffs that against the port, pixel by pixel
-    tools/vice_ticrate.py   the original's tic rate, by cycle count in VICE
-    tools/motion_metrics.py tic rate off any 60 fps recording
-    tools/ramcheck.py       link-time check that the hot code is out of ROM
-
-Frame tables are *found* rather than hand-transcribed, and the disassembler
-follows control flow rather than sweeping linearly -- see `docs/EXTRACTION.md`
-for why both matter and what turned up.
+- **The port is driven by the original's code.** Every rule, table and
+  timing is traced to the routine it came from in the cartridge and cited
+  where it is implemented (`sub_XXXX` and `$XXXX` addresses in the image).
+  `docs/GAMEPLAY.md` transcribes each routine.
+- **Check against the cartridge, not against the port.** A capture of the
+  original under VICE settles what reasoning from the listing does not:
+  every room's screen and colour RAM is diffed cell for cell
+  (`tools/compare_cells.py`, all 32 match), the title pixel for pixel
+  (`tools/compare_title.py`), and the game's speed is measured in cycles
+  (`tools/vice_ticrate.py`). VICE must run as an NTSC machine for any of
+  it.
+- **The video is the original's trick, kept.** Shamus gives every one of
+  its 22 x 11 character cells its own character and uses the 4 KB
+  character generator as a framebuffer, XOR-ing shifted bitmaps into it.
+  The port keeps that model whole, colour per cell included, and composes
+  it to a Loopy bitmap. (`docs/VIDEO.md`.)
+- **The speed is the original's, and it varies.** The cartridge free-runs
+  on a delay loop plus its own work, so it quickens as a room empties:
+  12.7 tics a second in a full room to about 18 in a clear one on Beginner.
+  The port charges each tic the measured cost of the original's pass.
+- **The emulator is not the console.** LoopyMSE charges only for
+  instructions fetched from the cartridge: data accesses and the DMA blit
+  are free there. So the per-tic pixel loops run from the CPU's on-chip
+  RAM, `tools/ramcheck.py` fails the link if they stop doing so, and frame
+  times are read off the console's own screen with `PROFILE=1`.
 
 ## Testing
 
-    make -f Makefile.host check    # plotter, collision, spawn, AI, overlap,
-                                   # play, walls, map, lair, speed, colours,
-                                   # items, enemies, roamer, collect, rows,
-                                   # gate, player
+    make -f Makefile.host check    # nineteen suites over the game core
     make -f Makefile.host golden   # all 32 rooms, fingerprinted
 
-`shamushost rooms <dir> [items]` renders every room to PPM; the optional second
-argument is a `$88` mask, so `0x88` shows a keyhole opened and its door gone.
+The host harness builds the same `src/` natively under the address and
+undefined-behaviour sanitisers. Behaviour over time is tested from inside
+the ROM (`AUTOPILOT=1`), since keys synthesised from outside land on a
+minority of frames.
 
-Behaviour over time is tested from inside the ROM rather than by driving the
-emulator:
+`scripts/capture.ps1` takes screenshots of LoopyMSE and
+`scripts/record-emu.ps1` records it at 60 fps, for
+`tools/motion_metrics.py` to read a tic rate from. Neither needs the
+emulator's window in front or takes the focus: pictures are the window
+drawing itself and keys are messages posted to it. `capture.ps1 -Native`
+shoots the raw 280 x 240 raster for anything that is to be measured.
 
-    scripts/build.sh AUTOPILOT=1   # compiles a replay script into the cart
-    scripts/build.sh PROFILE=1     # frame-time breakdown, drawn in the border
-    scripts/build.sh PROFFINE=1    # the same at microsecond grain; console only
+## Layout
 
-The profile times the loop as it ships and draws seven numbers beside the
-playfield, where a console shows them (`platform/lp_profile.c` says what each
-is). That matters because LoopyMSE charges only for instructions fetched from
-the cartridge: data accesses and the DMA blit are free there, so its timings
-compare two builds and are not a console's. For the same reason the per-tic
-pixel loops run from the CPU's on-chip RAM and libgcc's shift and multiply
-helpers from work RAM, and `tools/ramcheck.py` fails the link if they stop
-doing so; see `docs/FIDELITY.md`.
+    boot/       SH-1 startup and vector table (loopy-homebrew-template)
+    include/    Loopy hardware and BIOS headers
+    platform/   the Loopy backend: video, input, clock, sound glue, splash
+    platform/lps/   the sound library: MIDI driver, sequencer, effects
+    src/        the game core, free of hardware dependencies
+    host/       native harness for the core (sanitisers, tests)
+    tools/      linker scripts, ROM checksum, extractors, VICE comparisons
+    test/       goldens: hashes only
+    scripts/    build, toolchain, emulator capture and recording
+    docs/       what the cartridge contains, and how the port answers it
 
-`scripts/capture.ps1 -HoldKey RIGHT` keeps a key down *across* the screenshots
-and releases it after. `-Keys` runs to completion before any shot is taken, so
-without it nothing that only exists while a button is held can be captured --
-the player's directional sprite, for instance. `WAIT:ms` in `-Keys` pauses
-without pressing anything.
+The headers `src/shamus_*.h` are generated from your cartridge at build
+time and are never committed.
 
-Two traps when driving it. The game is running the whole time, so every idle
-second before the shot is a chance to die; a capture that "did not register the
-input" is usually a title screen the player fell back to. And several rooms
-have **green** walls, the same green as the title's credits, so "is there green
-on screen" does not tell a game screen from the title.
+## Licence
 
-LoopyMSE reads SDL's low-level input queue and samples the pad once per field,
-so synthesised keypresses land on a minority of frames. That is fine for a
-screenshot and useless for "does firing make a sound" — a question that stalled
-Phase 7 until the autopilot build answered it in one run. See
-`platform/lp_autopilot.c`.
-
-The host harness builds the same `src/` natively under ASan and UBSan. The
-target has no MMU and no meaningful fault handler, so an out-of-bounds write
-there is a mystery days later; here it is a stack trace immediately.
-
-Rendering is cross-checked three ways. The strongest is against the cartridge
-itself:
-
-    python3 tools/dump_rooms.py --rom shamus.a0 --out build/orig_cells             --rooms $(seq -s, 0 31)
-    python3 tools/compare_cells.py --orig build/orig_cells
-
-That dumps the original's live screen and colour RAM out of VICE for each room
-and diffs it against the port's, cell by cell. **All 32 rooms currently match
-exactly**, which covers the wall layout, both per-room wall colours, the locked
-doors, the keys and the collectables in one pass.
-
-The title screen goes further, and is compared *pixel* for pixel:
-
-    python3 tools/compare_title.py --chargen title_chargen.bin --zp title_zp.bin
-
-Screen RAM only holds wall codes; everything drawn as pixels -- all the text,
-the legend, the animated icons -- lives in the character generator, and the
-title is the one screen fixed enough to diff there. Its static content and its
-icons currently match the cartridge exactly.
-
-Both comparisons are worth more than the golden baseline, because a fingerprint
-pins the renderer against *itself*. Between them they have found: a one-cell
-hole in every horizontal wall, a green background the game never uses, a legend
-name missing a letter, and every animated sprite in the game being drawn from
-an address one to three rows out.
-
-`tools/extract_rooms.py --png` is a Python reference renderer written before
-the C one, and the two must agree on **which cells are walls and what colour
-each is**, for every room. They are not
-pixel-identical and never were -- the Python one fills a wall cell solid, where
-the C one composes it through the animated wall glyph, so the chevrons are
-present in one and not the other. The two derive their colours independently
-from the cartridge, which is what makes the agreement worth anything.
-
-## Progress
-
-- [x] **Phase 0** — skeleton, toolchain, boot verified in LoopyMSE
-- [x] **Phase 1** — extraction tooling (text, graphics, music, rooms, disassembler)
-- [x] **Phase 4** — video backend: framebuffer, DMA blit, page flip, palette,
-      verified on screen with cartridge assets *(brought forward, since the
-      disassembly settled the architecture)*
-- [x] **Phase 2** — room format recovered. Rooms are **stored**, four bytes
-      each at `$B895`, one bit per wall segment; all 42 decode and render.
-      See `docs/ROOMS.md`
-- [x] **Phase 3** — hardware-free core (`src/vic.c`, `src/room.c`) plus host
-      harness: same sources build for SH-1 and natively, with ASan/UBSan,
-      plotter checks and a 32-room golden baseline
-- [x] **Rooms on hardware** — all 32 rooms compose through the core and blit to
-      Loopy video, with the wall animation (`sub_A02D`) running, and an
-      XOR-drawn animated sprite moving over them
-- [ ] **Phase 5** — gameplay. Done: movement, lethal walls, enemy spawning,
-      enemy AI at the difficulty the room sets, object overlap, both bullet
-      pools with the cartridge's own velocities, enemy aiming and fire, shot
-      lifetime, explosions, contact death, lives and respawn, the 6-wide room
-      map, level progression, scoring, the Lair and the Shadow fight, the
-      game-speed setting, the three keys and keyholes that unlock the maze's
-      doors, and all three kinds of enemy in their own pools of seven.
-      Every enemy, item and scoring event in the cartridge is in: three enemy
-      pools of seven, both Shadows, keys and keyholes, Extra Life and the
-      five-way Mystery gamble, room $1B's sliding gate, and the player's own
-      directional sprite and control scheme. Nothing system-level is
-      outstanding. See `docs/GAMEPLAY.md`
-- [x] **Phase 6** — title screen; text drawn as pixels from the VIC character
-      ROM, exactly as `sub_B6AB` does
-- [x] **Phase 7** — audio over the sound driver in `platform/lps/`. Shot, explosion and
-      pickup triggers plus the title theme, all verified as real MIDI on the
-      wire. The VIC tuning constant is pinned against a VICE recording, so the
-      song is scored rather than guessed. Instrument choice is the one thing
-      left, and it can only be settled by ear on a console — see
-      `docs/AUDIO.md`
-- [ ] **Phase 8** — polish and hardware verification
-
-## Credits
-
-*Shamus* was written by Tom Griner, published by HES under licence from
-Synapse Software, 1983.
-
-`boot/`, `include/` and the linker scripts are based on Kasami's
-`loopy-homebrew-template` (zlib). The port is licensed under the GNU General
-Public License, version 2 or later; see `COPYING` and `NOTICE.md`.
+GPL-2.0-or-later; see [COPYING](COPYING) and [NOTICE.md](NOTICE.md) for the
+third-party parts: the start-up code and hardware headers are Kasami's
+loopy-homebrew-template (zlib), and the music sequencer is adapted from
+LoopyDOOM (GPL). *Shamus* was written by Tom Griner and published by HES
+under licence from Synapse Software; this project is not affiliated with
+or endorsed by them, Commodore or Casio.
