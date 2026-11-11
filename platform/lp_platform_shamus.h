@@ -38,8 +38,16 @@
 #define PLAYFIELD_Y  ((LOOPY_SCR_H - VIC_SCREEN_H) / 2)  // 24
 
 void LP_VideoInit(void);
-void LP_VideoPresent(void);
 void LP_VideoClear(void);
+
+// Presenting a frame, in two halves: the pending bands to the back page, then
+// the wait for vblank and the page flip.
+void LP_VideoBlit(void);
+void LP_VideoFlip(void);
+
+// PROFILE=1 builds only: opaque text in the picture's border, for the
+// profiler's readout. Framebuffer coordinates; keep x out of the playfield.
+void LP_VideoBorderText(int x, int y, const char *s);
 
 // XOR eight pixels into the framebuffer, MSB leftmost -- the same operation
 // the original performs on its character definitions, so drawing the same

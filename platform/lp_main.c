@@ -20,6 +20,7 @@
 #include "lp_platform.h"
 #include "lp_platform_shamus.h"
 #include "lp_clock.h"
+#include "lp_profile.h"
 
 #include "shamus.h"
 
@@ -117,57 +118,17 @@ int main(void)
 
 	LP_TRACE(4);
 
-#ifdef LP_PROFILE
-	// Frame-time breakdown, reported through the trace register that
-	// LoopyMSE logs. The clock is the ITU1 tick at 2ms, so segments are
-	// coarse -- accumulate over 32 frames and report the total, which at
-	// these frame times is plenty of resolution.
-	//
-	// Emulator caveat: LoopyMSE performs DMA instantaneously and does not
-	// model the cartridge fetch penalty, so the blit will read as free
-	// here and will not be on hardware. The split between game update and
-	// composition is still meaningful.
-	{
-		uint32_t acc_update = 0, acc_compose = 0, acc_present = 0;
-		unsigned n = 0;
+	// PROFILE=1 times this loop as it ships -- governor, skipped presents
+	// and all -- and draws the result in the border; see lp_profile.c. In
+	// any other build the LP_Profile calls below compile to nothing.
+	LP_ProfileInit();
 
-		for (;;) {
-			uint32_t t0 = LP_ClockTicks();
-
-			shamus_game_update(&game, ReadInput(), LP_Entropy());
-
-			{
-				uint32_t t1 = LP_ClockTicks();
-
-				LP_VideoCompose(&game.vic);
-
-				{
-					uint32_t t2 = LP_ClockTicks();
-
-					LP_VideoPresent();
-
-					acc_update += t1 - t0;
-					acc_compose += t2 - t1;
-					acc_present += LP_ClockTicks() - t2;
-				}
-			}
-
-			if (++n >= 32) {
-				LP_TRACE_RAW(0x1000 | (acc_update & 0xFFF));
-				LP_TRACE_RAW(0x2000 | (acc_compose & 0xFFF));
-				LP_TRACE_RAW(0x3000 | (acc_present & 0xFFF));
-				acc_update = acc_compose = acc_present = 0;
-				n = 0;
-			}
-		}
-	}
-#else
 	{
 		uint32_t last = LP_ClockTicks();
 		int need_present = 1;
 
 	for (;;) {
-		uint32_t now;
+		uint32_t now, t0, t1;
 		unsigned elapsed, in;
 		int tics;
 
@@ -179,6 +140,7 @@ int main(void)
 		// of their due time whatever a frame costs to draw.
 		while ((now = LP_ClockTicks()) == last)
 			;
+		t0 = LP_ProfileNow();
 		elapsed = (unsigned) ((now - last) * LP_CLOCK_TICK_MS);
 		in = ReadInput();
 		last = now;
@@ -227,14 +189,27 @@ int main(void)
 		// to show, and skipping the present also skips its vsync wait.
 		// The front page already holds the newest image; the next full
 		// blit overwrites the stale back page.
+		t1 = LP_ProfileNow();
+		LP_ProfileAdd(LP_PROF_UPDATE, t1 - t0);
+
 		if (need_present) {
 			LP_VideoCompose(&game.vic);
-			LP_VideoPresent();
+			t0 = LP_ProfileNow();
+			LP_ProfileAdd(LP_PROF_COMPOSE, t0 - t1);
+
+			LP_VideoBlit();
+			t1 = LP_ProfileNow();
+			LP_ProfileAdd(LP_PROF_BLIT, t1 - t0);
+
+			LP_VideoFlip();
+			t0 = LP_ProfileNow();
+			LP_ProfileAdd(LP_PROF_WAIT, t0 - t1);
+			LP_ProfileFrame(t0);
+
 			need_present = 0;
 		}
 	}
 	}
-#endif
 
 	return 0;
 }

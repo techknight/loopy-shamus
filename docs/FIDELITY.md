@@ -657,22 +657,84 @@ On LoopyMSE with PROFILE=1 the pipeline is now vsync-bound: game update
 compose. The blit and cartridge-fetch numbers still cannot be trusted from
 the emulator; see the hardware checklist.
 
+## Where the code runs from, and what that is expected to buy
+
+Two sibling ports (loopy-attorney, loopy-pbob) spent the autumn measuring the
+console itself, and their numbers changed how this one is laid out. None of
+what follows alters what the game does -- the host suites, the golden rooms
+and a tic rate read off a recording (12.59 tics/s in a full room 0, against
+the original's 12.65) are as before -- and none of it shows in LoopyMSE,
+which charges for instructions fetched from the cartridge and for nothing
+else. **The gains are predictions from those ports' console benches until a
+console says otherwise**; the profiler below is how it gets to say.
+
+What the benches found, in bus cycles: an opcode from the cartridge costs 3
+(the BIOS leaves it at two wait states); work RAM costs 1 inside the 1 KB
+DRAM row that is open and 3 to change row; the SH7021's own 1 KB of RAM is
+off the bus at about 1. The trap is the middle one. A loop in work RAM that
+also reads and writes work RAM changes row on nearly every fetch, and
+measured *slower* than the same loop left in the cartridge (6.65 cycles an
+instruction against 5.18; on-chip, 1.90).
+
+So:
+
+- **The plotter and the dirty composer run from on-chip RAM**
+  (`SHAMUS_HOT`, 880 of its 1008 bytes, their lookup table beside them).
+  Between them they are a tic's drawing: every moving object is XOR-ed out
+  and in again, and every wall cell is recomposed, because the walls
+  animate.
+- **Their inner loops no longer call libgcc.** The SH-1 shifts by 1, 2, 8 or
+  16 and multiplies 16 bits by 16; anything else is a subroutine. The
+  composer's `nib[] * colour` was two 32-bit multiplies per cell row (7744
+  for a full screen), its `row * stride` another, the plotter's three shifts
+  per span three more, and the wall animation divided every cell index by 22
+  twice. All now step by addition, AND, or single-place shifts.
+- **The shift and multiply helpers that remain are in work RAM**
+  (`tools/loopy.ld`). They touch only registers, so the row trap does not
+  apply. The sound driver calls them from the 500 Hz interrupt.
+- **The VDP's fast bitmap access bit is on** (`0x0C05E000` bit 0): on
+  loopy-attorney's console, DMA into the bitmap went from 4.5 to 3.5 cycles
+  a word with the picture clean.
+- `tools/ramcheck.py` runs at link time and fails the build if any of the
+  above drifts back into the cartridge, since nothing else would notice.
+
+Also taken from them: the layer registers are written again after the
+`bios_vdpMode()` that turns scanning on (it reprogrammed registers under
+loopy-pbob), and stopping the title music -- the one sound-driver call made
+outside the interrupt -- now blocks the interrupt while it queues its
+note-offs.
+
 ## Priority
 
-1. **A pass on real hardware** -- still the only oracle for timing. The
-   checklist, in order:
-   - Feel: Beginner against the reference playthrough, especially that the
-     game visibly quickens as a room is cleared, and the title tempo jumping
-     with the difficulty toggle.
+1. **A pass on real hardware** -- still the only oracle for timing. Test
+   ROMs are built into `../hardware-roms/`; the checklist, in order:
+   - `LoopyShamus-2026-11-11`: that it boots and draws at all. The on-chip
+     section, the helpers in work RAM and the fast bitmap bit have each run
+     on a console in the sibling ports, but never in this one. A picture
+     with wrong or missing pixels in the playfield points at the fast bitmap
+     bit first (`ProgramLayers`, lp_video.c).
+   - Feel, same ROM: Beginner against the reference playthrough, especially
+     that the game visibly quickens as a room is cleared, and the title
+     tempo jumping with the difficulty toggle.
+   - `LoopyShamus-profile-fine`: read the border. `TIC` is the one that
+     decides something -- about 834 means the 2 ms clock keeps time through
+     `bios_vsync()`, and anything clearly lower means the BIOS's interrupt
+     mask is swallowing ticks and the whole game runs slow by that
+     proportion (the fix would be loopy-maniac's free-running counter).
+     Then `MAX` against 16.7 ms, and `BLT`, which no emulator can show.
+     `platform/lp_profile.c` explains each line.
+   - `LoopyShamus-profile-fine-autopilot` plays the same script every run,
+     for comparing two builds over identical frames.
    - Film the screen at 60 fps and run `tools/motion_metrics.py ticrate` on
      the footage -- the wall-chevron comb survives phone capture (mind
      rolling shutter). Compare against the reference's 12.7-18.2 envelope.
-   - If frame time needs numbers on a console, PROFILE's VDP-scratch trace is
-     invisible there; an `OVERLAY=1` build rendering the 32-frame averages
-     into the unused border columns of the framebuffer would be visible on
-     hardware, in LoopyMSE, and in any film of either.
 2. Instrument choice -- still wants ears and a console. See `docs/AUDIO.md`.
 3. Keep every check running as things change: `make -f Makefile.host check`
    for the nineteen self-checking commands (now including `dirty`),
    `tools/compare_cells.py` over all 32 rooms, `tools/compare_title.py` over
    the title's pixels, and `make -f Makefile.host golden`.
+
+Not done, and why: blitting only the columns that changed (loopy-pbob cut
+its blit to a third that way) waits for a `BLT` reading that says the blit
+matters at 13-18 tics a second; and the exception reporter and hang watchdog
+loopy-attorney grew are only useful with a serial cable on the console.

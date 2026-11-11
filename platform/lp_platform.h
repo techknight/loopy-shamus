@@ -14,9 +14,27 @@
 #ifndef __LP_PLATFORM_H__
 #define __LP_PLATFORM_H__
 
-// Called by whichever backend code actually waited on vblank, so that the
-// timer's field counter keeps advancing. See lp_timer.c.
-void Timer_CountFrame(void);
+#include <stdint.h>
+
+// Block interrupts round a read-modify-write of something an interrupt
+// handler also writes: the pad's edge set (the 100 Hz sampler), the sound
+// driver's MIDI queue and the music's sounding notes (the 500 Hz tick).
+// Returns the status register to give LP_IrqRestore. A few microseconds at
+// most.
+static inline uint32_t LP_IrqBlock(void)
+{
+	uint32_t sr, masked;
+
+	__asm__ __volatile__ ("stc sr,%0" : "=r" (sr));
+	masked = sr | 0x000000F0u;
+	__asm__ __volatile__ ("ldc %0,sr" : : "r" (masked));
+	return sr;
+}
+
+static inline void LP_IrqRestore(uint32_t sr)
+{
+	__asm__ __volatile__ ("ldc %0,sr" : : "r" (sr));
+}
 
 // Write a string to the debug serial port (no-op on real hardware with
 // nothing attached). Used by the printf shims in lp_sys.c.

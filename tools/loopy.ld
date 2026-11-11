@@ -9,6 +9,8 @@ MEMORY {
     /* Cartridge side */
     ROM (rwx) : ORIGIN = 0x0E000000, LENGTH = 4M
     SRAM (rwx) : ORIGIN = 0x02000000, LENGTH = SRAMSIZE
+    /* The CPU's own 1 KB, less the BIOS's last 16 bytes */
+    ONCHIP (rwx) : ORIGIN = 0x0F000000, LENGTH = 0x3F0
 }
 
 SECTIONS {
@@ -36,8 +38,14 @@ SECTIONS {
   .text ALIGN(4) : SUBALIGN(4)
   {
     *(.text.startup)
-    *(.text)
-    *(.text.*)
+    /* libgcc's shift and multiply helpers go to work RAM instead (see
+       .data below). */
+    *(EXCLUDE_FILE(*libgcc.a:_ashiftlt.o *libgcc.a:_lshiftrt.o
+                   *libgcc.a:_ashiftrt.o *libgcc.a:_ashiftrt_n.o
+                   *libgcc.a:_mulsi3.o) .text)
+    *(EXCLUDE_FILE(*libgcc.a:_ashiftlt.o *libgcc.a:_lshiftrt.o
+                   *libgcc.a:_ashiftrt.o *libgcc.a:_ashiftrt_n.o
+                   *libgcc.a:_mulsi3.o) .text.*)
 
     /*
     This and the following `. = ALIGN(4)` expressions are intended to
@@ -82,6 +90,20 @@ SECTIONS {
     KEEP(*(.ramtext))
     KEEP(*(.ramfunc))
 
+    /*
+    The SH-1 shifts by 1, 2, 8 or 16 places and multiplies 16 bits by 16,
+    and nothing else: a shift by a variable amount or a 32-bit product is a
+    call to one of these libgcc routines. Left in the cartridge each call
+    pays the cartridge's slow instruction fetches (three bus cycles an
+    opcode); they touch only registers, so from work RAM they run at about
+    a third of that. The sound driver calls them from the 500 Hz interrupt.
+    */
+    *libgcc.a:_ashiftlt.o(.text .text.*)
+    *libgcc.a:_lshiftrt.o(.text .text.*)
+    *libgcc.a:_ashiftrt.o(.text .text.*)
+    *libgcc.a:_ashiftrt_n.o(.text .text.*)
+    *libgcc.a:_mulsi3.o(.text .text.*)
+
     . = ALIGN(4);
   } >RAM AT> ROM
 
@@ -100,8 +122,27 @@ SECTIONS {
   __bss_link_start = ADDR(.bss);
   __bss_link_end = ADDR(.bss) + SIZEOF(.bss);
   
-  /* Go back and pad ROM now that we know where .data ends. */
-  . = LOADADDR(.data) + SIZEOF(.data);
+  /*
+  Code fetched from the CPU's on-chip RAM leaves the bus to its data, and
+  work RAM's open row with it: a loop that reads one row of work RAM and
+  writes another runs there without paying a row change on every fetch.
+  The plotter and the dirty composer live here (SHAMUS_HOT, src/shamus.h).
+  Copied up at boot like .data; its load address follows .data's in the
+  cartridge.
+  */
+  .onchip : SUBALIGN(4) {
+    KEEP(*(.onchip))
+    *(.onchip.*)
+
+    . = ALIGN(4);
+  } >ONCHIP AT> ROM
+
+  __onchip_link_start = ADDR(.onchip);
+  __onchip_link_end = ADDR(.onchip) + SIZEOF(.onchip);
+  __onchip_load_start = LOADADDR(.onchip);
+
+  /* Go back and pad ROM now that we know where .onchip ends. */
+  . = LOADADDR(.onchip) + SIZEOF(.onchip);
   .rompad : {
     /* Always at least one byte of padding, LD won't output empty section */
     BYTE(0xFF);

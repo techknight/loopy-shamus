@@ -40,25 +40,6 @@ void LP_PadSample(void)
 	pad_held   = now;
 }
 
-// Block interrupts around a read-modify-write of the shared edge set. The
-// sampler runs at 100Hz and would otherwise be free to fire between the read
-// and the clear, dropping a press.
-static inline uint32_t IrqBlock(void)
-{
-	uint32_t sr, masked;
-
-	__asm__ __volatile__ ("stc sr,%0" : "=r" (sr));
-	masked = sr | 0x000000F0;
-	__asm__ __volatile__ ("ldc %0,sr" : : "r" (masked));
-
-	return sr;
-}
-
-static inline void IrqRestore(uint32_t sr)
-{
-	__asm__ __volatile__ ("ldc %0,sr" : : "r" (sr));
-}
-
 uint16_t LP_PadHeld(void)
 {
 	return pad_held;
@@ -66,11 +47,13 @@ uint16_t LP_PadHeld(void)
 
 uint16_t LP_PadEdges(void)
 {
-	uint32_t sr = IrqBlock();
+	// Interrupts are blocked round the read and the clear: the sampler
+	// would otherwise be free to fire between them, dropping a press.
+	uint32_t sr = LP_IrqBlock();
 	uint16_t e  = pad_edges;
 
 	pad_edges = 0;
-	IrqRestore(sr);
+	LP_IrqRestore(sr);
 
 	return e;
 }

@@ -23,6 +23,18 @@ if [ ! -d "$DIR" ]; then
     exit 1
 fi
 
+# Only one project may run LoopyMSE at a time (G:\Locks\README.md). The lock
+# is kept for the next run; release it when the emulator work is over.
+if command -v powershell.exe > /dev/null \
+   && powershell.exe -NoProfile -Command "Test-Path 'G:\\Locks\\loopymse-lock.ps1'" \
+      | grep -q True; then
+    if ! powershell.exe -NoProfile -File 'G:\Locks\loopymse-lock.ps1' acquire \
+         -Owner LoopyShamus > /dev/null; then
+        echo "LoopyMSE lock is held by another project; not starting the emulator." >&2
+        exit 3
+    fi
+fi
+
 ROM_ABS="$(realpath "$ROM")"
 cd "$DIR"
 

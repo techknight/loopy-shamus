@@ -35,9 +35,13 @@ case "$SRC" in
     /mnt/*)
         WORK="$HOME/.cache/loopy-shamus-build"
         mkdir -p "$WORK"
-        # Deliberately not --delete: obj/ lives here and is what makes an
-        # incremental build incremental.
-        rsync -a --exclude obj/ --exclude build/ --exclude '.git/' \
+        # --delete, so a source file renamed or removed here does not go on
+        # being compiled there (the Makefile takes its sources by wildcard).
+        # obj/ is excluded, which also protects it from the delete: it is
+        # what makes an incremental build incremental.
+        rsync -a --delete --exclude obj/ --exclude build/ --exclude '.git/' \
+              --exclude '*.bin' --exclude '*.elf' --exclude '*.sav' \
+              --exclude shamushost --exclude '__pycache__/' \
               "$SRC/" "$WORK/"
         make -C "$WORK" WONDERFUL_TOOLCHAIN="$WF" "$@"
         for f in LoopyShamus.bin LoopyShamus-byteswapped.bin LoopyShamus.elf; do

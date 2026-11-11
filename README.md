@@ -15,7 +15,8 @@ hunt using the original's own placement rules and AI, walls kill, and walking
 off an edge takes you to the next of the 32 rooms. Reaching the exit ends the
 level. Everything is XOR-drawn and erased exactly as the original does it.
 
-L and R still step rooms, which is a debug affordance rather than the game.
+D cycles the difficulty on the title. A `CHEAT=1` build also maps L and R to
+a room tour, which is a debug affordance rather than the game.
 
 What is recovered and what is a stand-in is documented in `docs/GAMEPLAY.md` --
 worth reading before assuming any particular behaviour came from the cartridge.
@@ -60,14 +61,22 @@ The emulator is the LoopyMSE-mouse build expected in `../LoopyMSE-mouse`
 images `hd6437021.lsi302` and `hn62434fa.lsi352` next to it. Set
 `LOOPYMSE_PATH` to use a copy elsewhere. For screenshots and scripted input,
 `scripts/capture.ps1` drives the emulator from Windows; `scripts/record-emu.ps1`
-records it. Both pass `--verbose`, which is what turns on the serial and
-trace-register logging below.
+records it at 60 fps. Neither needs the emulator's window in front or takes
+the focus: pictures are the window drawing itself (`PrintWindow`) and keys
+are messages posted to it, so the screen is never grabbed. Output goes to
+`../screenshots/`. Both pass `--verbose`, which is what turns on the serial
+and trace-register logging below, and `capture.ps1 -Native` shoots the raw
+280x240 raster for anything that is to be measured.
 
 Building with `TRACE=1` emits boot checkpoints to a scratch VDP register,
 which LoopyMSE logs as `BM0_BUFFER_CTRL` writes. That channel survives a hard
 hang, which the serial port does not:
 
-    scripts/build.sh clean && scripts/build.sh TRACE=1
+    scripts/build.sh TRACE=1
+
+Build switches (`TRACE`, `AUTOPILOT`, `PROFILE`, `PROFFINE`, `CHEAT`) are
+stamped into `obj/.flags`, so changing one rebuilds everything; no `clean`
+is needed between them.
 
 ## Layout
 
@@ -145,6 +154,9 @@ driver in `platform/lps/`.
     tools/compare_cells.py  diffs that against the port, cell by cell
     tools/dump_title.mon    dumps the original's title framebuffer
     tools/compare_title.py  diffs that against the port, pixel by pixel
+    tools/vice_ticrate.py   the original's tic rate, by cycle count in VICE
+    tools/motion_metrics.py tic rate off any 60 fps recording
+    tools/ramcheck.py       link-time check that the hot code is out of ROM
 
 Frame tables are *found* rather than hand-transcribed, and the disassembler
 follows control flow rather than sweeping linearly -- see `docs/EXTRACTION.md`
@@ -165,12 +177,23 @@ Behaviour over time is tested from inside the ROM rather than by driving the
 emulator:
 
     scripts/build.sh AUTOPILOT=1   # compiles a replay script into the cart
-    scripts/build.sh PROFILE=1     # frame-time breakdown via the trace register
+    scripts/build.sh PROFILE=1     # frame-time breakdown, drawn in the border
+    scripts/build.sh PROFFINE=1    # the same at microsecond grain; console only
+
+The profile times the loop as it ships and draws seven numbers beside the
+playfield, where a console shows them (`platform/lp_profile.c` says what each
+is). That matters because LoopyMSE charges only for instructions fetched from
+the cartridge: data accesses and the DMA blit are free there, so its timings
+compare two builds and are not a console's. For the same reason the per-tic
+pixel loops run from the CPU's on-chip RAM and libgcc's shift and multiply
+helpers from work RAM, and `tools/ramcheck.py` fails the link if they stop
+doing so; see `docs/FIDELITY.md`.
 
 `scripts/capture.ps1 -HoldKey RIGHT` keeps a key down *across* the screenshots
 and releases it after. `-Keys` runs to completion before any shot is taken, so
 without it nothing that only exists while a button is held can be captured --
-the player's directional sprite, for instance.
+the player's directional sprite, for instance. `WAIT:ms` in `-Keys` pauses
+without pressing anything.
 
 Two traps when driving it. The game is running the whole time, so every idle
 second before the shot is a chance to die; a capture that "did not register the

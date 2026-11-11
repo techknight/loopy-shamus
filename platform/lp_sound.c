@@ -252,9 +252,22 @@ void LP_MusicStart(int speed)
 
 void LP_MusicStop(void)
 {
+	uint32_t sr;
+
+	// Called every iteration of the main loop outside the title, so the
+	// common case must cost nothing.
+	if (!music_on && !music_melody && !music_bass)
+		return;
+
+	// The one place the main line calls into the sound driver; everything
+	// else runs inside the 500 Hz tick. The driver's MIDI queue has no
+	// lock of its own, so a tick landing inside these note-offs would
+	// interleave its bytes with theirs and leave a note droning.
+	sr = LP_IrqBlock();
 	music_on = 0;
 	MusicNote(MUSIC_MELODY_CHANNEL, &music_melody, 0);
 	MusicNote(MUSIC_BASS_CHANNEL, &music_bass, 0);
+	LP_IrqRestore(sr);
 }
 
 static void MusicTick(void)

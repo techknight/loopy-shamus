@@ -1,0 +1,3 @@
+# Everything is LF: the scripts run under WSL and the ROM build is byte-exact.
+* text=auto eol=lf
+*.png binary

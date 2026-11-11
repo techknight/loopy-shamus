@@ -32,6 +32,13 @@ uint32_t LP_ClockTicks(void);
 // resolution of every measurement taken through LP_ClockTicks().
 #define LP_CLOCK_TICK_MS 2
 
+// PROFFINE=1 builds only: time in counts of the timer's own input, F_CPU / 8
+// -- LP_CLOCK_FINE_PER_MS of them to the millisecond -- for the profiler,
+// whose phases are mostly shorter than one tick. The console only: LoopyMSE
+// asserts on the counter read this takes.
+uint32_t LP_ClockFine(void);
+#define LP_CLOCK_FINE_PER_MS 2000u
+
 // ITU4 compare-match handler. Referenced by the vector table in boot/.
 void LP_ClockISR(void);
 

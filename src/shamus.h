@@ -20,6 +20,26 @@
 
 #include <stdint.h>
 
+// Where the per-tic pixel loops live on the console.
+//
+// The cartridge is slow to fetch from (the BIOS leaves it at two wait states,
+// three bus cycles an opcode), and work RAM is no better for a loop that also
+// reads and writes work RAM: every fetch closes the DRAM row its data had
+// open. The SH7021's own 1 KB of RAM is off the bus altogether, so the
+// plotter and the dirty composer -- which between them are nearly all of a
+// tic's drawing -- run from there, with their lookup tables beside them.
+// tools/loopy.ld places the sections and boot/crt0.c copies them up.
+//
+// noinline, or the compiler folds a routine back into a caller in ROM.
+// Empty on the host, where this is ordinary code.
+#ifdef CASIO_LOOPY
+#define SHAMUS_HOT      __attribute__((section(".onchip.text"), noinline))
+#define SHAMUS_HOT_DATA __attribute__((section(".onchip.rodata")))
+#else
+#define SHAMUS_HOT
+#define SHAMUS_HOT_DATA
+#endif
+
 #define SHAMUS_COLS 22
 #define SHAMUS_ROWS 11
 #define SHAMUS_CELLS (SHAMUS_COLS * SHAMUS_ROWS)   // 242

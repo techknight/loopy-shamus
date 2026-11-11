@@ -39,7 +39,13 @@ all: $(BIN)
 $(GEN_HEADERS):
 	$(MAKE) gen
 
-$(BIN): $(GEN_HEADERS) $(SRCS)
+# Every header, or an edit to shamus.h leaves the old binary in place and the
+# suites pass against code that is no longer there.
+HDRS = $(wildcard src/*.h) $(wildcard host/*.h)
+
+.DELETE_ON_ERROR:
+
+$(BIN): $(GEN_HEADERS) $(SRCS) $(HDRS)
 	$(CC) $(CFLAGS) $(SRCS) $(LDFLAGS) -o $@
 
 # The plotter checks are the ones worth running on every change: sub-cell

@@ -62,7 +62,8 @@ static uint8_t framebuffer[FB_W * FB_H];
 #define PAGE_SCROLLY(p) ((uint16_t) ((p) ? FB_H : 0))
 #define PAGE_VRAM_OFF(p) ((uint32_t) ((p) ? FB_W * FB_H : 0))
 
-static int back_page;
+// Page 0 is on show from the start, so page 1 is the first drawn to.
+static int back_page = 1;
 
 // --------------------------------------------------------------------------
 // Palette
@@ -114,10 +115,12 @@ static void OamPark(void)
 //
 // One burst for the whole frame would be simpler and would break the sound.
 // Burst mode holds the bus until the count expires, so the CPU stalls and
-// interrupts cannot land; a whole-frame burst here is ~4ms, which is two
-// missed ticks of the 500Hz ITU1 handler -- the gamepad sampler and, later,
-// the MIDI byte clock. 16 rows is 1408 words, well inside one 2ms tick, and
-// 176 divides by 16 evenly so there is no short final burst.
+// interrupts cannot land; a whole-frame burst here is ~6ms, which is three
+// missed ticks of the 500Hz ITU1 handler -- the gamepad sampler, the MIDI
+// byte clock, and the clock the game is paced on. 16 rows at the 256-byte
+// stride is 2048 words, about 0.55ms at the console's measured 0.27us a word
+// (loopy-pbob, docs/perf.md), well inside one 2ms tick, and 176 divides by 16
+// evenly so there is no short final burst.
 #define BLIT_ROWS_PER_BURST 16
 
 // A 16-row band is exactly one cell row of the VIC model, so the dirty mask
@@ -241,9 +244,91 @@ void LP_VideoCompose(shamus_vic_t *vic)
 	pend[1] |= (uint16_t) bands;
 }
 
+#ifdef LP_PROFILE
+#include "shamus_font.h"
+
+// Text in the picture's border, for the profiler's readout (lp_profile.c).
+// Opaque: each glyph replaces what was there, so a value can be redrawn in
+// place. x and y are framebuffer coordinates, and x must stay out of the
+// playfield (PLAYFIELD_X to PLAYFIELD_X + 175), which the composer owns.
+void LP_VideoBorderText(int x, int y, const char *s)
+{
+	unsigned bands;
+
+	if (x < 0 || y < 0 || y + SHAMUS_FONT_ROWS > FB_H)
+		return;
+
+	for (; *s && x + 8 <= FB_W; ++s, x += 8) {
+		const uint8_t *glyph = shamus_font[(uint8_t) *s & 0x7F];
+		int row, bit;
+
+		for (row = 0; row < SHAMUS_FONT_ROWS; ++row) {
+			uint8_t *p = &framebuffer[(y + row) * FB_W + x];
+
+			for (bit = 0; bit < 8; ++bit)
+				p[bit] = (glyph[row] & (0x80 >> bit)) ? 1 : 0;
+		}
+	}
+
+	// Eight rows can straddle two bands; both pages must pick them up.
+	bands = (1u << (y / BLIT_ROWS_PER_BURST))
+	      | (1u << ((y + SHAMUS_FONT_ROWS - 1) / BLIT_ROWS_PER_BURST));
+	pend[0] |= (uint16_t) bands;
+	pend[1] |= (uint16_t) bands;
+}
+#endif
+
 // --------------------------------------------------------------------------
 // Setup and present
 // --------------------------------------------------------------------------
+
+// The layer setup. Every one of these is written explicitly rather than
+// inherited from whatever the BIOS left behind: inheriting them renders
+// correctly on one machine and not on another.
+//
+// Called twice, either side of the bios_vdpMode() that turns scanning on.
+// That call reprograms the VDP and may trample what was written before it --
+// loopy-pbob had BG_CTRL come back changed -- and although nothing this port
+// uses has been seen to move across it on a console, writing the same values
+// again afterwards costs nothing and removes the question.
+static void ProgramLayers(void)
+{
+	VDP.BG_CTRL = 0;
+	VDP.BG_SUBPAL[0] = 0;
+	VDP.BG_SUBPAL[1] = 0;
+	VDP.OBJ_CTRL = 0;
+	VDP.OBJ_SUBPAL[0] = 0;
+	VDP.OBJ_SUBPAL[1] = 0;
+	VDP.CHARBASE = 0;
+
+	VDP.BM_SCROLLX[0] = 0;
+	// The page on show: the one that is not the back page. (Page 0 on
+	// both calls from LP_VideoInit.)
+	VDP.BM_SCROLLY[0] = PAGE_SCROLLY(back_page ^ 1);
+	// The surface is full-width and already carries the playfield inset at
+	// PLAYFIELD_X, so it is presented at the screen origin. Only the
+	// vertical centring is done by the VDP. The black border either side is
+	// framebuffer content, matching the VIC's $900F = $08.
+	VDP.BM_SCREENX[0] = 0;
+	VDP.BM_SCREENY[0] = PLAYFIELD_Y;
+	VDP.BM_WIDTH[0]  = FB_W - 1;
+	VDP.BM_HEIGHT[0] = FB_H - 1;
+	VDP.BM_CTRL   = BM_MODE_8BPP_SHARED;
+	// Bit 0 of the bitmap memory control register: the VDP holds the CPU's
+	// wait a cycle shorter on every bitmap access. Measured on a console
+	// by loopy-attorney's bench: DMA into the bitmap 4.5 -> 3.5 cycles a
+	// word, data right and picture clean both ways. The blit is the one
+	// cost here LoopyMSE cannot show at all, and this takes a fifth off it.
+	VDP.UNK_5E000 = 1u;
+	VDP.BM_SUBPAL = BM_SUBPAL(0, 0, 0, 0);
+
+	VDP.BLEND      = BLEND_MATH;
+	VDP.SCREENPRIO = BLEND_MATH_ADD | SCREEN_A_ENABLE
+	               | PRIORITY_BM_A | PRIORITY_BG0_A | PRIORITY_OBJ0_A;
+	VDP.LAYER_CTRL = LAYER_SCREEN(LAYER_SCREEN_A, LAYER_SCREEN_A,
+	                              LAYER_SCREEN_A, LAYER_SCREEN_A)
+	               | LAYER_ENABLE_BM0;
+}
 
 void LP_VideoInit(void)
 {
@@ -262,36 +347,7 @@ void LP_VideoInit(void)
 
 	LP_TRACE(0x11);
 
-	// Every one of these is written explicitly rather than inherited from
-	// whatever the BIOS left behind. Inheriting them renders correctly on
-	// one machine and not on another.
-	VDP.BG_CTRL = 0;
-	VDP.BG_SUBPAL[0] = 0;
-	VDP.BG_SUBPAL[1] = 0;
-	VDP.OBJ_CTRL = 0;
-	VDP.OBJ_SUBPAL[0] = 0;
-	VDP.OBJ_SUBPAL[1] = 0;
-	VDP.CHARBASE = 0;
-
-	VDP.BM_SCROLLX[0] = 0;
-	VDP.BM_SCROLLY[0] = PAGE_SCROLLY(0);
-	// The surface is full-width and already carries the playfield inset at
-	// PLAYFIELD_X, so it is presented at the screen origin. Only the
-	// vertical centring is done by the VDP. The black border either side is
-	// framebuffer content, matching the VIC's $900F = $08.
-	VDP.BM_SCREENX[0] = 0;
-	VDP.BM_SCREENY[0] = PLAYFIELD_Y;
-	VDP.BM_WIDTH[0]  = FB_W - 1;
-	VDP.BM_HEIGHT[0] = FB_H - 1;
-	VDP.BM_CTRL   = BM_MODE_8BPP_SHARED;
-	VDP.BM_SUBPAL = BM_SUBPAL(0, 0, 0, 0);
-
-	VDP.BLEND      = BLEND_MATH;
-	VDP.SCREENPRIO = BLEND_MATH_ADD | SCREEN_A_ENABLE
-	               | PRIORITY_BM_A | PRIORITY_BG0_A | PRIORITY_OBJ0_A;
-	VDP.LAYER_CTRL = LAYER_SCREEN(LAYER_SCREEN_A, LAYER_SCREEN_A,
-	                              LAYER_SCREEN_A, LAYER_SCREEN_A)
-	               | LAYER_ENABLE_BM0;
+	ProgramLayers();
 
 	LP_TRACE(0x12);
 
@@ -300,10 +356,15 @@ void LP_VideoInit(void)
 
 	bios_vdpMode(CONTROL_MODE_GAMEPAD, VIDEO_HEIGHT_224P);
 
+	ProgramLayers();
+
 	LP_TRACE(0x13);
 }
 
-void LP_VideoPresent(void)
+// The present is in two halves so the profiler can time the blit apart from
+// the wait for vblank: LoopyMSE completes a DMA transfer in zero cycles, and
+// only a reading taken on a console says what it costs.
+void LP_VideoBlit(void)
 {
 	// Composite into the page that is not being scanned out, during active
 	// display; then flip inside blanking. Blitting into the live page after
@@ -314,7 +375,10 @@ void LP_VideoPresent(void)
 	// that is the two or three the sprites and walls touched, not eleven.
 	BlitBandsToPage(back_page, pend[back_page]);
 	pend[back_page] = 0;
+}
 
+void LP_VideoFlip(void)
+{
 	bios_vsync();
 
 	// The flip: one 16-bit store. The VDP re-reads BM_SCROLLY every

@@ -82,10 +82,23 @@ void shamus_animate_walls(shamus_vic_t *vic)
 
 	// Two glyphs changed, but every cell showing them changed with them --
 	// that is the trick's whole economy, and the dirty map has to pay it.
-	for (i = 0; i < SHAMUS_CELLS; ++i)
-		if (vic->screen[i] == SHAMUS_VERT_CHAR ||
-		    vic->screen[i] == SHAMUS_HORZ_CHAR)
-			shamus_mark_cell(vic, i);
+	//
+	// Row by row with a walking bit, not shamus_mark_cell: that divides the
+	// cell index by 22, twice, and on the SH-1 a divide is a subroutine --
+	// 242 cells of it every tic.
+	{
+		const uint8_t *s = vic->screen;
+		int row, col;
+
+		for (row = 0; row < SHAMUS_ROWS; ++row) {
+			uint32_t mark = 0, bit = 1;
+
+			for (col = 0; col < SHAMUS_COLS; ++col, ++s, bit <<= 1)
+				if (*s == SHAMUS_VERT_CHAR || *s == SHAMUS_HORZ_CHAR)
+					mark |= bit;
+			vic->dirty[row] |= mark;
+		}
+	}
 }
 
 // A wall segment. Vertical is four cells stepping down a row; horizontal is

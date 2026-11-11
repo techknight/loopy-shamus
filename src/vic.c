@@ -35,6 +35,7 @@ void shamus_vic_reset(shamus_vic_t *vic, uint8_t colour)
 	vic->all_dirty = 1;
 }
 
+SHAMUS_HOT
 void shamus_xor_span(shamus_vic_t *vic, int x, int y, uint8_t bits)
 {
 	int col, shift, addr;
@@ -66,13 +67,45 @@ void shamus_xor_span(shamus_vic_t *vic, int x, int y, uint8_t bits)
 	}
 }
 
+SHAMUS_HOT
 void shamus_xor_sprite(shamus_vic_t *vic, int x, int y,
                        const uint8_t *rows, int height)
 {
+	// shamus_xor_span for each row, with everything that depends only on x
+	// worked out once. On the SH-1 a shift by a variable amount is a call
+	// into libgcc, and the span makes three; a sprite is up to sixteen
+	// spans, drawn twice a tic (erase, redraw) for everything that moves.
+	// Here the two column masks are shifted once, and each row's bits are
+	// walked into place a place at a time, which the CPU does natively.
+	int col = x >> 3;
+	int shift = x & 7;
+	int left = col >= 0 && col < SHAMUS_COLS;
+	int right = shift != 0 && col + 1 >= 0 && col + 1 < SHAMUS_COLS;
+	uint32_t lmask = left ? 1u << col : 0;
+	uint32_t rmask = right ? 1u << (col + 1) : 0;
+	// An index, not a pointer: a column off the left edge puts it before
+	// the array, where only the carry's `+ SHAMUS_COL_BYTES` is in range.
+	int addr = col * SHAMUS_COL_BYTES + y;
 	int i;
 
-	for (i = 0; i < height; ++i)
-		shamus_xor_span(vic, x, y + i, rows[i]);
+	for (i = 0; i < height; ++i, ++y, ++addr) {
+		// The row's eight bits in the high byte of a 16-bit window: after
+		// the shift the high byte is this column's share and the low byte
+		// is what carried into the next -- the original's ADC #$B0.
+		unsigned w;
+		int s;
+
+		if (y < 0 || y >= SHAMUS_H)
+			continue;
+		w = (unsigned) rows[i] << 8;
+		for (s = shift; s; --s)
+			w >>= 1;
+		if (left)
+			vic->chargen[addr] ^= (uint8_t) (w >> 8);
+		if (right)
+			vic->chargen[addr + SHAMUS_COL_BYTES] ^= (uint8_t) w;
+		vic->dirty[y >> 4] |= lmask | rmask;
+	}
 }
 
 uint8_t shamus_rand(shamus_rng_t *rng, uint8_t entropy, uint8_t x, uint8_t y)
@@ -123,10 +156,15 @@ int shamus_point_free(const shamus_vic_t *vic, int x, int y)
 
 // Bit-to-byte expansion for the composer.
 //
-// nib[n] holds four bytes, each 1 where the corresponding bit of the nibble is
-// set. Multiplying it by the cell's colour gives four output pixels in one
-// 32-bit value: each byte is 0 or 1, so 0*c and 1*c stay inside their byte and
-// nothing carries between them.
+// nib[n] holds four bytes, each $FF where the corresponding bit of the nibble
+// is set. AND-ing it with the cell's colour repeated in every byte gives four
+// output pixels in one 32-bit value.
+//
+// It was bytes of 1 multiplied by the colour until the multiply was noticed
+// to be a subroutine: the SH-1 multiplies 16 bits by 16, so a 32-bit product
+// is a call into libgcc -- two per cell row, 32 per dirty cell, 7744 for a
+// full screen, each one fetched from the cartridge. The AND is one
+// instruction, and the colour is spread across its word once per cell.
 //
 // This is what turns eight byte stores per cell-row into two word stores. The
 // same change took loopy-maniac from 10 fps to nearly 40, and profiling here
@@ -140,21 +178,31 @@ int shamus_point_free(const shamus_vic_t *vic, int x, int y)
 // hardware and wrong in every reference render.
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
 /* Leftmost pixel goes in the lowest byte. */
-static const uint32_t nib[16] = {
-	0x00000000, 0x01000000, 0x00010000, 0x01010000,
-	0x00000100, 0x01000100, 0x00010100, 0x01010100,
-	0x00000001, 0x01000001, 0x00010001, 0x01010001,
-	0x00000101, 0x01000101, 0x00010101, 0x01010101,
+static const uint32_t nib[16] SHAMUS_HOT_DATA = {
+	0x00000000, 0xFF000000, 0x00FF0000, 0xFFFF0000,
+	0x0000FF00, 0xFF00FF00, 0x00FFFF00, 0xFFFFFF00,
+	0x000000FF, 0xFF0000FF, 0x00FF00FF, 0xFFFF00FF,
+	0x0000FFFF, 0xFF00FFFF, 0x00FFFFFF, 0xFFFFFFFF,
 };
 #else
 /* Big-endian: leftmost pixel goes in the highest byte. */
-static const uint32_t nib[16] = {
-	0x00000000, 0x00000001, 0x00000100, 0x00000101,
-	0x00010000, 0x00010001, 0x00010100, 0x00010101,
-	0x01000000, 0x01000001, 0x01000100, 0x01000101,
-	0x01010000, 0x01010001, 0x01010100, 0x01010101,
+static const uint32_t nib[16] SHAMUS_HOT_DATA = {
+	0x00000000, 0x000000FF, 0x0000FF00, 0x0000FFFF,
+	0x00FF0000, 0x00FF00FF, 0x00FFFF00, 0x00FFFFFF,
+	0xFF000000, 0xFF0000FF, 0xFF00FF00, 0xFF00FFFF,
+	0xFFFF0000, 0xFFFF00FF, 0xFFFFFF00, 0xFFFFFFFF,
 };
 #endif
+
+// The colour in all four bytes of a word. Shifts by 8 and 16 are single
+// instructions on the SH-1; a multiply by 0x01010101 would be a call.
+static inline uint32_t colour_word(uint8_t colour)
+{
+	uint32_t c = colour;
+
+	c |= c << 8;
+	return c | (c << 16);
+}
 
 void shamus_compose(const shamus_vic_t *vic, uint8_t *out, int stride)
 {
@@ -175,12 +223,12 @@ void shamus_compose(const shamus_vic_t *vic, uint8_t *out, int stride)
 			for (col = 0; col < SHAMUS_COLS; ++col) {
 				int cell = row * SHAMUS_COLS + col;
 				uint8_t code = vic->screen[cell];
-				uint32_t colour = vic->colour[cell];
+				uint32_t colour = colour_word(vic->colour[cell]);
 				uint8_t bits =
 				    vic->chargen[code * SHAMUS_CELL_BYTES + sub];
 
-				*dst++ = nib[bits >> 4] * colour;
-				*dst++ = nib[bits & 0x0F] * colour;
+				*dst++ = nib[bits >> 4] & colour;
+				*dst++ = nib[bits & 0x0F] & colour;
 			}
 		}
 		return;
@@ -212,9 +260,10 @@ void shamus_compose(const shamus_vic_t *vic, uint8_t *out, int stride)
 	}
 }
 
+SHAMUS_HOT
 unsigned shamus_compose_dirty(shamus_vic_t *vic, uint8_t *out, int stride)
 {
-	unsigned bands = 0;
+	unsigned bands = 0, band_bit = 1;
 	int row;
 
 	// The word path needs the same alignment shamus_compose does; a caller
@@ -228,33 +277,47 @@ unsigned shamus_compose_dirty(shamus_vic_t *vic, uint8_t *out, int stride)
 		return (1u << SHAMUS_ROWS) - 1;
 	}
 
-	for (row = 0; row < SHAMUS_ROWS; ++row) {
-		uint32_t m = vic->dirty[row] & ((1u << SHAMUS_COLS) - 1);
-		int col;
+	// Everything below steps by addition. `row * 22`, `(row * 16 + sub) *
+	// stride` and `1u << row` are each a libgcc call on the SH-1 (no 32-bit
+	// multiply, no shift by a variable), and this is the loop a tic spends
+	// its drawing in: every wall cell on screen is dirty every tic, because
+	// the walls animate.
+	{
+		const uint8_t *screen = vic->screen;
+		const uint8_t *colours = vic->colour;
+		uint8_t *band = out;
 
-		if (!m)
-			continue;
-		bands |= 1u << row;
-		vic->dirty[row] = 0;
+		for (row = 0; row < SHAMUS_ROWS;
+		     ++row, band_bit <<= 1,
+		     screen += SHAMUS_COLS, colours += SHAMUS_COLS,
+		     band += (size_t) stride * SHAMUS_CELL_H) {
+			uint32_t m = vic->dirty[row] & ((1u << SHAMUS_COLS) - 1);
+			int col;
 
-		for (col = 0; m; ++col, m >>= 1) {
-			int cell, sub;
-			uint8_t code, colour;
-
-			if (!(m & 1))
+			if (!m)
 				continue;
-			cell = row * SHAMUS_COLS + col;
-			code = vic->screen[cell];
-			colour = vic->colour[cell];
-			for (sub = 0; sub < SHAMUS_CELL_H; ++sub) {
-				uint8_t bits =
-				    vic->chargen[code * SHAMUS_CELL_BYTES + sub];
-				uint32_t *dst = (uint32_t *)
-				    (out + (size_t) (row * SHAMUS_CELL_H + sub)
-				               * stride + col * 8);
+			bands |= band_bit;
+			vic->dirty[row] = 0;
 
-				dst[0] = nib[bits >> 4] * colour;
-				dst[1] = nib[bits & 0x0F] * colour;
+			for (col = 0; m; ++col, m >>= 1) {
+				const uint8_t *src;
+				uint8_t *dst;
+				uint32_t colour;
+				int sub;
+
+				if (!(m & 1))
+					continue;
+				src = &vic->chargen[screen[col] * SHAMUS_CELL_BYTES];
+				colour = colour_word(colours[col]);
+				dst = band + col * 8;
+				for (sub = 0; sub < SHAMUS_CELL_H;
+				     ++sub, dst += stride) {
+					uint8_t bits = src[sub];
+
+					((uint32_t *) dst)[0] = nib[bits >> 4] & colour;
+					((uint32_t *) dst)[1] =
+					    nib[bits & 0x0F] & colour;
+				}
 			}
 		}
 	}

@@ -73,14 +73,12 @@ CFLAGS += -DCASIO_LOOPY
 # serial port is not a reliable early-boot channel, but BM_COL_LATCH[0] is
 # logged on write by LoopyMSE and survives a hard hang.
 #
-# Note: make compares file timestamps, not CFLAGS, so toggling this on its own
-# rebuilds nothing. Run `make clean` when you change it.
+# Changing any of the switches below rebuilds everything: see obj/.flags.
+
 # Compile a replay script into the cartridge and drive the game from it,
 # bypassing the pad. LoopyMSE's synthesised input lands on a minority of
 # frames, which makes any question about behaviour over time unanswerable from
 # outside. See platform/lp_autopilot.c. Implies TRACE.
-#
-# Same timestamp caveat as TRACE: run `make clean` when you change it.
 AUTOPILOT ?= 0
 ifeq ($(AUTOPILOT),1)
 CFLAGS += -DLP_AUTOPILOT -DLP_TRACE_BOOT
@@ -91,9 +89,19 @@ ifeq ($(TRACE),1)
 CFLAGS += -DLP_TRACE_BOOT
 endif
 
-# On-screen/serial frame-time breakdown; see platform/lp_main.c. Same
-# timestamp caveat as TRACE: run `make clean` when you change it.
+# Frame-time breakdown of the shipping loop, drawn in the left border where a
+# console shows it and repeated on the trace register for LoopyMSE's log; see
+# platform/lp_profile.c for what each line means.
+#
+# PROFFINE=1 times with the timer's own counter (half-microsecond steps) where
+# PROFILE alone has the 2 ms tick. Console builds only: LoopyMSE asserts on
+# the 16-bit read of TCNT it takes. Implies PROFILE.
 PROFILE ?= 0
+PROFFINE ?= 0
+ifeq ($(PROFFINE),1)
+override PROFILE = 1
+CFLAGS += -DLP_PROFILE_FINE
+endif
 ifeq ($(PROFILE),1)
 CFLAGS += -DLP_PROFILE -DLP_TRACE_BOOT
 endif
@@ -102,12 +110,27 @@ endif
 # levels and the Lair). A debug affordance, off by default: the shoulders are
 # easy to graze on a real pad, and a graze mid-walk looks exactly like a
 # broken room transition. The core always understands SHAMUS_IN_NEXT/PREV --
-# this only decides whether the pad can produce them. Same timestamp caveat
-# as TRACE: run `make clean` when you change it.
+# this only decides whether the pad can produce them.
 CHEAT ?= 0
 ifeq ($(CHEAT),1)
 CFLAGS += -DLP_CHEAT
 endif
+
+# Extra flags from the command line, for a diagnostic build.
+CFLAGS += $(CFLAGS_EXTRA)
+
+# make compares timestamps, not flags, so a switch changed on its own would
+# rebuild nothing -- and scripts/build.sh keeps obj/ between runs, so a
+# CHEAT=1 or AUTOPILOT=1 object would quietly survive into the next ordinary
+# ROM. The set of switches is stamped into a sentinel every object depends
+# on; its timestamp moves only when the set changes. (Pattern from LoopyDOOM.)
+.DEFAULT_GOAL := all
+FLAGSIG := SRAMSIZE=$(SRAMSIZE) STACKSIZE=$(STACKSIZE) OPTIMIZE=$(OPTIMIZE) AUTOPILOT=$(AUTOPILOT) TRACE=$(TRACE) PROFILE=$(PROFILE) PROFFINE=$(PROFFINE) CHEAT=$(CHEAT) EXTRA=$(CFLAGS_EXTRA)
+.PHONY: force
+force:
+$(OBJDIR)/.flags: force
+	@mkdir -p $(OBJDIR)
+	@printf '%s\n' '$(FLAGSIG)' | cmp -s - $@ 2>/dev/null || printf '%s\n' '$(FLAGSIG)' > $@
 
 SIZEDEFS  = -Wl,--defsym=SRAMSIZE=$(SRAMSIZE)
 SIZEDEFS += -Wl,--defsym=STACKSIZE=$(STACKSIZE)
@@ -136,6 +159,11 @@ GEN_HEADERS = src/shamus_gfx.h src/shamus_text.h src/shamus_music.h src/shamus_r
 
 .PHONY: all clean rom dump gen
 
+# An extractor that throws has already truncated the header it was writing;
+# without this make keeps the stump, calls it up to date, and the build goes
+# on to fail somewhere less obvious (or the tests run a stale binary).
+.DELETE_ON_ERROR:
+
 all: rom
 
 gen: $(GEN_HEADERS)
@@ -157,8 +185,14 @@ src/shamus_font.h: tools/vicchar.py
 
 rom: $(ROM) $(ROMSWP)
 
-$(ELF): $(OBJS)
-	$(CC) $(LDFLAGS) $^ $(LIBS) -o $@
+# The headers must exist before anything that includes them is compiled.
+$(OBJS): $(GEN_HEADERS)
+
+# The linker scripts decide where the hot code runs from, so an edit to one
+# has to relink; so do the sizes, which only the link sees.
+$(ELF): $(OBJS) $(wildcard tools/*.ld) $(OBJDIR)/.flags
+	$(CC) $(LDFLAGS) $(OBJS) $(LIBS) -o $@
+	python3 tools/ramcheck.py $@
 
 $(ROM): $(ELF)
 	$(OBJ) -O binary $< $@
@@ -168,11 +202,11 @@ $(ROM): $(ELF)
 $(ROMSWP): $(ROM)
 	dd if=$< of=$@ conv=swab status=none
 
-$(OBJDIR)/%.o: %.s
+$(OBJDIR)/%.o: %.s $(OBJDIR)/.flags
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(OBJDIR)/%.o: %.c
+$(OBJDIR)/%.o: %.c $(OBJDIR)/.flags
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 

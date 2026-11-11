@@ -1,0 +1,173 @@
+//
+// Shamus for the Casio Loopy
+//
+// Frame-time profile of the shipping loop, PROFILE=1 builds only.
+//
+// LoopyMSE charges for instructions fetched from the cartridge and for nothing
+// else: data accesses are free and a DMA transfer takes no time at all. So
+// its frame times compare two builds and say nothing about a console, and the
+// questions that matter here -- what a tic's drawing costs, whether the blit
+// fits, whether the clock the governor paces on keeps time -- can only be
+// read off the machine itself. This draws the answers where a console shows
+// them: in the picture's black border, beside the playfield.
+//
+// Seven lines, labelled in the left border with the value in the right. The
+// first five are in tenths of a millisecond:
+//
+//   UPD  average game update per presented frame (every tic run since the
+//        last present, and the loop's idle iterations between them)
+//   CMP  average compose (dirty cells into the framebuffer)
+//   BLT  average blit (pending bands to the back page; zero in LoopyMSE)
+//   WAI  average wait in bios_vsync for the flip
+//   MAX  the worst UPD + CMP + BLT of the window: the frame that has to fit
+//   TIC  clock ticks per 100 fields. The clock interrupt is every 2 ms and a
+//        field is 16.68 ms, so this reads 834 when no tick is lost. The BIOS
+//        masks interrupts inside bios_vsync; if that swallows ticks the
+//        governor's clock runs slow, the game with it, and this reads low by
+//        the same proportion. (Fields are counted by rounding each interval
+//        between two flips to a whole number of them, so a long frame does
+//        not disturb it.)
+//   PRS  frames presented per 100 fields, which is the game's tic rate where
+//        every tic is drawn: 21-30 in play on Beginner, 100 at most
+//
+// A window is 64 presented frames. The numbers are drawn once at the end of
+// each window, not every frame: drawing them is work the next frame's compose
+// and blit would be charged for, and a readout that moves what it measures is
+// worse than none. The one window in which they are redrawn pays for two
+// bands of blit per page, about a millisecond on a console.
+//
+// The same values go to the trace register as each window closes, for
+// LoopyMSE's log: 0x1nnn UPD, 0x2nnn CMP, 0x3nnn BLT, 0x4nnn WAI, 0x5nnn MAX,
+// 0x6nnn TIC, 0x7nnn PRS.
+//
+// PROFILE=1 times with the 2 ms tick, which runs anywhere; over a window the
+// averages come out to about 0.03 ms, but MAX is only good to a tick.
+// PROFFINE=1 reads the timer's counter instead and is exact, and is for the
+// console only: LoopyMSE asserts on that read.
+//
+
+#ifdef LP_PROFILE
+
+#include "loopy.h"
+
+#include "lp_platform.h"
+#include "lp_platform_shamus.h"
+#include "lp_clock.h"
+#include "lp_profile.h"
+
+#define WINDOW_FRAMES 64
+
+// One NTSC field in fine counts: 16.683 ms.
+#define FIELD_FINE 33367u
+
+// Where the readout sits. The left border is 40 pixels and a CRT may hide the
+// first eight, so the labels start at 12; the values are right of the
+// playfield with a few pixels spare at the screen's edge.
+#define LABEL_X 12
+#define VALUE_X 218
+#define LINE_Y(n) (24 + (n) * 16)
+
+static uint32_t acc[LP_PROF_PHASES];   // the frame being built up
+static uint32_t sum[LP_PROF_PHASES];   // the window
+static uint32_t worst;
+static uint32_t frames;
+static uint32_t last_flip;
+static uint32_t span_fine, span_fields;
+
+uint32_t LP_ProfileNow(void)
+{
+#ifdef LP_PROFILE_FINE
+	return LP_ClockFine();
+#else
+	return LP_ClockTicks() * (LP_CLOCK_TICK_MS * LP_CLOCK_FINE_PER_MS);
+#endif
+}
+
+void LP_ProfileAdd(int phase, uint32_t dt)
+{
+	acc[phase] += dt;
+}
+
+static void Show(int line, uint32_t value)
+{
+	char s[5];
+	int i;
+
+	if (value > 9999)
+		value = 9999;
+	// Twelve bits beside the line's tag, so the log's copy tops out at
+	// 4095 where the screen's goes to 9999.
+	LP_TRACE_RAW(((unsigned) (line + 1) << 12)
+	             | (value > 0xFFF ? 0xFFF : value));
+	for (i = 3; i >= 0; --i) {
+		s[i] = (char) ('0' + value % 10);
+		value /= 10;
+	}
+	s[4] = 0;
+	LP_VideoBorderText(VALUE_X, LINE_Y(line), s);
+}
+
+// Fine counts to tenths of a millisecond, rounded.
+static uint32_t Tenths(uint32_t fine)
+{
+	return (fine + LP_CLOCK_FINE_PER_MS / 20) / (LP_CLOCK_FINE_PER_MS / 10);
+}
+
+void LP_ProfileInit(void)
+{
+	static const char *const label[] = {
+		"UPD", "CMP", "BLT", "WAI", "MAX", "TIC", "PRS",
+	};
+	unsigned i;
+
+	for (i = 0; i < sizeof label / sizeof label[0]; ++i)
+		LP_VideoBorderText(LABEL_X, LINE_Y(i), label[i]);
+	last_flip = LP_ProfileNow();
+}
+
+void LP_ProfileFrame(uint32_t now)
+{
+	uint32_t work = acc[LP_PROF_UPDATE] + acc[LP_PROF_COMPOSE]
+	              + acc[LP_PROF_BLIT];
+	uint32_t dt = now - last_flip;
+	int i;
+
+	if (work > worst)
+		worst = work;
+	for (i = 0; i < LP_PROF_PHASES; ++i) {
+		sum[i] += acc[i];
+		acc[i] = 0;
+	}
+
+	// Two flips are a whole number of fields apart by construction, so the
+	// interval rounds to its field count however many ticks went missing
+	// inside it -- up to half a field's worth, which is far more than a
+	// vsync could hide.
+	span_fine += dt;
+	span_fields += (dt + FIELD_FINE / 2) / FIELD_FINE;
+	last_flip = now;
+
+	if (++frames < WINDOW_FRAMES)
+		return;
+
+	for (i = 0; i < LP_PROF_PHASES; ++i) {
+		Show(i, Tenths(sum[i] / WINDOW_FRAMES));
+		sum[i] = 0;
+	}
+	Show(4, Tenths(worst));
+	if (span_fields) {
+		// Ticks per 100 fields: fine counts per field, over fine
+		// counts per tick, times 100. Divided in two steps so the
+		// product stays inside 32 bits over a long window.
+		uint32_t per_field = span_fine / span_fields;
+
+		Show(5, (per_field * 100u + LP_CLOCK_TICK_MS * LP_CLOCK_FINE_PER_MS / 2)
+		        / (LP_CLOCK_TICK_MS * LP_CLOCK_FINE_PER_MS));
+		Show(6, (frames * 100u + span_fields / 2) / span_fields);
+	}
+	worst = 0;
+	frames = 0;
+	span_fine = span_fields = 0;
+}
+
+#endif
