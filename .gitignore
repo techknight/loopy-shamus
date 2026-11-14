@@ -2,8 +2,8 @@
 /obj/
 /build/
 /LoopyShamus.bin
-/LoopyShamus-byteswapped.bin
-/LoopyShamus.elf
+/LoopyShamus-little-endian.bin
+/release/
 
 # Emulator artifacts. LoopyMSE derives the SRAM save file from the ROM path,
 # so it lands here rather than in the emulator's own directory.

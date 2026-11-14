@@ -4,8 +4,12 @@
 # (Synapse Software / HES, 1983, Tom Griner) for the Casio Loopy.
 #
 # Produces:
-#   LoopyShamus.bin             - native big-endian (LoopyMSE, Floopy Drive)
-#   LoopyShamus-byteswapped.bin - byteswapped (mask-ROM / some flashers)
+#   LoopyShamus.bin               - native big-endian (LoopyMSE, Floopy Drive)
+#   LoopyShamus-little-endian.bin - little-endian 16-bit words (MAME)
+#   obj/LoopyShamus.elf           - the same with its debug info
+#
+# scripts/build.sh with no arguments also files the two ROMs under release/
+# by the No-Intro convention.
 #
 # Layout follows the loopy-homebrew-template:
 # boot/ is the SH-1 startup and vector table, platform/ is the
@@ -26,7 +30,7 @@ ROMSIZE   = 4M
 #
 #   make WONDERFUL_TOOLCHAIN=$HOME/wonderful
 #
-# Also required: python3 (ROM checksum fixer) and dd (byteswapped image).
+# Also required: python3 (ROM checksum fixer) and dd (little-endian image).
 WONDERFUL_TOOLCHAIN ?= /opt/wonderful
 TOOLBIN ?= $(WONDERFUL_TOOLCHAIN)/toolchain/gcc-sh-elf/bin/
 PREFIX  ?= sh-elf-
@@ -37,9 +41,9 @@ FIXROM = /usr/bin/env python3 ./tools/fixrom.py
 
 OBJDIR = ./obj
 ROM    = ./LoopyShamus.bin
-ROMSWP = ./LoopyShamus-byteswapped.bin
-# Kept alongside the ROMs; carries the DWARF info for debugging.
-ELF    = ./LoopyShamus.elf
+ROMSWP = ./LoopyShamus-little-endian.bin
+# Carries the DWARF info for debugging; kept in obj/, out of players' way.
+ELF    = $(OBJDIR)/LoopyShamus.elf
 
 LDSCRIPT = ./tools/loopy.ld
 
@@ -218,7 +222,8 @@ $(ROM): $(ELF)
 	$(OBJ) -O binary $< $@
 	$(FIXROM) $@
 
-# Byteswapped variant for tooling that expects 16-bit word-swapped images.
+# The little-endian image MAME takes: each 16-bit word's two bytes
+# swapped (the cartridge bus is 16 bits wide).
 $(ROMSWP): $(ROM)
 	dd if=$< of=$@ conv=swab status=none
 

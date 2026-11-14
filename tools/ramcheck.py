@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the hot code is where it is meant to run from.
 
-    python3 tools/ramcheck.py LoopyShamus.elf
+    python3 tools/ramcheck.py obj/LoopyShamus.elf
 
 The cartridge is slow to fetch from, so the plotter and the dirty composer are
 marked SHAMUS_HOT (src/shamus.h) and run from the CPU's on-chip RAM, and

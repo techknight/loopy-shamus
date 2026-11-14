@@ -78,8 +78,15 @@ cartridge and how, and everything that was got wrong along the way.
 produces
 
 - `LoopyShamus.bin`: native byte order, for LoopyMSE and the Floopy Drive
-- `LoopyShamus-byteswapped.bin`: word-swapped, for tools that expect that
-- `LoopyShamus.elf`: the same with DWARF, for debugging
+- `LoopyShamus-little-endian.bin`: little endian, for MAME
+- `obj/LoopyShamus.elf`: the same with DWARF, for debugging
+
+and files the same ROM under `release/`, named by the
+[No-Intro](https://wiki.no-intro.org/index.php?title=Naming_Convention)
+convention with the version from the newest `v*` tag:
+`Shamus (Japan, USA) (En) (v1.0) (Aftermarket) (Unl).bin`, with the
+little-endian copy of the same name in `release/LittleEndian-for-MAME/`.
+A build given any argument is a test build and leaves `release/` alone.
 
 Arguments go on to make. The switches, any of which rebuilds everything
 when it changes (they are stamped into `obj/.flags`):
@@ -99,9 +106,10 @@ slow; the ROMs are copied back.
 
 ## Playing
 
-Write `LoopyShamus.bin` to a Floopy Drive, or open it in LoopyMSE
-(`scripts/run-emu.sh LoopyShamus.bin`; LoopyMSE and the Loopy BIOS images
-it needs are not part of this repository).
+Write the ROM from `release/` (or `LoopyShamus.bin`) to a Floopy Drive,
+or open it in LoopyMSE (`scripts/run-emu.sh LoopyShamus.bin`; LoopyMSE
+and the Loopy BIOS images it needs are not part of this repository). MAME
+takes the copy in `release/LittleEndian-for-MAME/`.
 
 | Loopy | What it does |
 |---|---|
