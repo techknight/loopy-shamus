@@ -58,8 +58,10 @@ cartridge and how, and everything that was got wrong along the way.
   |---|---|
   | Shamus (Japan, USA) (En).a0 | `e8ac7374bd5292edec15848660c64dcc3c748642` |
 
-  Put it in `../vic20` (beside this repository) under that name, or point
-  `SHAMUS_ROM` at it.
+  Put it in `../vic20` (beside this repository) under any name, since it
+  is found by hash, or point `SHAMUS_ROM` at it. A `.prg` copy (the same
+  8 KB behind its two-byte load address) is taken as it is. If the build
+  cannot find it, it says what it looked at and what it wanted.
 - The **VIC-20 character ROM** (901460-03, MD5
   `d390e340e94e1bef0f2fdfe9fa850993`), which is where the cartridge gets
   its lettering. Any file name in `../vic20` will do, since it is found by
@@ -87,6 +89,8 @@ convention with the version from the newest `v*` tag:
 `Shamus (Japan, USA) (En) (v1.0) (Aftermarket) (Unl).bin`, with the
 little-endian copy of the same name in `release/LittleEndian-for-MAME/`.
 A build given any argument is a test build and leaves `release/` alone.
+The version comes from git, or, in a copy downloaded as a zip from GitHub,
+from `tools/version_archive.txt`, which GitHub fills in.
 
 Arguments go on to make. The switches, any of which rebuilds everything
 when it changes (they are stamped into `obj/.flags`):
@@ -152,8 +156,14 @@ Beyond level two is the Shadow's Lair, where twenty shots finish it.
 
 ## Testing
 
+    scripts/check.sh               # everything below, a ROM build and the tree guard
     make -f Makefile.host check    # nineteen suites over the game core
     make -f Makefile.host golden   # all 32 rooms, fingerprinted
+
+`scripts/check.sh` is what must pass before a commit.
+`scripts/setup-hooks.sh` installs the pre-commit guard that keeps
+anything from the cartridge (the generated headers, images, ROM builds,
+screenshots but the three in `docs/`) out of the repository.
 
 The host harness builds the same `src/` natively under the address and
 undefined-behaviour sanitisers. Behaviour over time is tested from inside
@@ -177,7 +187,9 @@ shoots the raw 280 x 240 raster for anything that is to be measured.
     host/       native harness for the core (sanitisers, tests)
     tools/      linker scripts, ROM checksum, extractors, VICE comparisons
     test/       goldens: hashes only
-    scripts/    build, toolchain, emulator capture and recording
+    scripts/    build, checks, toolchain, emulator capture and recording
+    scripts/hooks/  the pre-commit guard
+    release/    release builds, No-Intro named (made by the build, not committed)
     docs/       what the cartridge contains, and how the port answers it
 
 The headers `src/shamus_*.h` are generated from your cartridge at build

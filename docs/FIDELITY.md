@@ -706,9 +706,12 @@ note-offs.
 
 ## Priority
 
-1. **A pass on real hardware** -- still the only oracle for timing. Test
-   ROMs are built into `../hardware-roms/`; the checklist, in order:
-   - `LoopyShamus-2026-11-11`: that it boots and draws at all. The on-chip
+1. **A pass on real hardware** -- still the only oracle for timing. The
+   release ROM is `release/Shamus (Japan, USA) (En) (v1.0) (Aftermarket)
+   (Unl).bin`; the profile ROMs are built into `../hardware-roms/`. The
+   checklist, in order:
+   - The v1.0 release ROM: that it boots, shows the Sticker Shock screen
+     and draws the game at all. The on-chip
      section, the helpers in work RAM and the fast bitmap bit have each run
      on a console in the sibling ports, but never in this one. A picture
      with wrong or missing pixels in the playfield points at the fast bitmap
@@ -729,7 +732,9 @@ note-offs.
      the footage -- the wall-chevron comb survives phone capture (mind
      rolling shutter). Compare against the reference's 12.7-18.2 envelope.
 2. Instrument choice -- still wants ears and a console. See `docs/AUDIO.md`.
-3. Keep every check running as things change: `make -f Makefile.host check`
+3. Keep every check running as things change: `scripts/check.sh` runs the
+   host suites, the golden rooms, a ROM build and the tree guard in one go;
+   `make -f Makefile.host check`
    for the nineteen self-checking commands (now including `dirty`),
    `tools/compare_cells.py` over all 32 rooms, `tools/compare_title.py` over
    the title's pixels, and `make -f Makefile.host golden`.

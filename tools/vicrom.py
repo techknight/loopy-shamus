@@ -26,13 +26,20 @@ ROM_SHA1 = "e8ac7374bd5292edec15848660c64dcc3c748642"
 # "CBM" in shifted PETSCII.
 CART_SIGNATURE = bytes([0x41, 0x30, 0xC3, 0xC2, 0xCD])
 
-# Default location, relative to the repository root.
-DEFAULT_ROM = os.path.join(
+# Where the image is looked for: ../vic20 beside the repository. The No-Intro
+# name is tried first, then every other file there by hash, so a dump saved
+# under another name is found as well.
+VIC_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     os.pardir,
     "vic20",
-    "Shamus (Japan, USA) (En).a0",
 )
+ROM_NAME = "Shamus (Japan, USA) (En).a0"
+DEFAULT_ROM = os.path.join(VIC_DIR, ROM_NAME)
+
+# A VIC-20 cartridge is also commonly kept as a .prg: the same 8 KB behind
+# the two-byte load address, $A000 little-endian.
+PRG_HEADER = bytes([0x00, 0xA0])
 
 
 class RomError(Exception):
@@ -115,15 +122,58 @@ class Rom:
         return addr - ROM_BASE
 
 
+def _image(data):
+    """The 8 KB block from a raw image or a .prg; None for anything else."""
+    if len(data) == ROM_SIZE:
+        return data
+    if len(data) == ROM_SIZE + 2 and data[:2] == PRG_HEADER:
+        return data[2:]
+    return None
+
+
+def _matches(data):
+    return data is not None and hashlib.sha1(data).hexdigest() == ROM_SHA1
+
+
 def load(path=None):
-    path = path or os.environ.get("SHAMUS_ROM") or DEFAULT_ROM
-    if not os.path.exists(path):
-        raise RomError(
-            "cartridge image not found: %s\n"
-            "Set SHAMUS_ROM or pass --rom." % path
-        )
-    with open(path, "rb") as f:
-        return Rom(f.read())
+    """Find and load the cartridge image.
+
+    An explicit path (--rom, then $SHAMUS_ROM) is used as given, and a
+    wrong dump there is reported hash by hash. Otherwise ../vic20 is
+    searched: the No-Intro name first, then any file in it that matches by
+    hash, raw or as a .prg.
+    """
+    path = path or os.environ.get("SHAMUS_ROM")
+    if path:
+        if not os.path.isfile(path):
+            raise RomError("cartridge image not found: %s" % path)
+        with open(path, "rb") as f:
+            raw = f.read()
+        data = _image(raw)
+        return Rom(data if data is not None else raw)
+
+    candidates = [DEFAULT_ROM]
+    if os.path.isdir(VIC_DIR):
+        candidates += sorted(
+            os.path.join(VIC_DIR, n) for n in os.listdir(VIC_DIR)
+            if os.path.join(VIC_DIR, n) != DEFAULT_ROM)
+    tried = []
+    for c in candidates:
+        if not os.path.isfile(c) or os.path.getsize(c) not in (ROM_SIZE, ROM_SIZE + 2):
+            continue
+        with open(c, "rb") as f:
+            data = _image(f.read())
+        if _matches(data):
+            return Rom(data)
+        tried.append(os.path.basename(c))
+
+    raise RomError(
+        "the Shamus cartridge image was not found in %s\n"
+        "  wanted: the VIC-20 cartridge, Japan/USA release, the 8 KB $A000 block\n"
+        "          (raw, or as a .prg with its load address), sha1 %s\n"
+        "  put it there under any name, or point SHAMUS_ROM (or --rom) at it%s"
+        % (os.path.normpath(VIC_DIR), ROM_SHA1,
+           ("\n  checked, but not this dump: " + ", ".join(tried)) if tried else ""))
 
 
 # ---------------------------------------------------------------------------

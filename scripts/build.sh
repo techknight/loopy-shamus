@@ -28,9 +28,12 @@ fi
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 
+# GNU make; on macOS that is Homebrew's gmake.
+MAKE="$(command -v gmake || command -v make)"
+
 # Extract the cartridge assets first, here in the source tree, because this is
 # where vic20/ is reachable. The generated headers then travel with the copy.
-make -C "$SRC" gen
+"$MAKE" -C "$SRC" gen
 
 case "$SRC" in
     /mnt/*)
@@ -45,14 +48,14 @@ case "$SRC" in
               --exclude '*.bin' --exclude '*.elf' --exclude '*.sav' \
               --exclude shamushost --exclude '__pycache__/' \
               "$SRC/" "$WORK/"
-        make -C "$WORK" WONDERFUL_TOOLCHAIN="$WF" "$@"
+        "$MAKE" -C "$WORK" WONDERFUL_TOOLCHAIN="$WF" "$@"
         mkdir -p "$SRC/obj"
         for f in LoopyShamus.bin LoopyShamus-little-endian.bin obj/LoopyShamus.elf; do
             [ -f "$WORK/$f" ] && cp "$WORK/$f" "$SRC/$f"
         done
         ;;
     *)
-        make -C "$SRC" WONDERFUL_TOOLCHAIN="$WF" "$@"
+        "$MAKE" -C "$SRC" WONDERFUL_TOOLCHAIN="$WF" "$@"
         ;;
 esac
 
