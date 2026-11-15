@@ -13,8 +13,9 @@
 #   ./scripts/capture.ps1 -Rom ..\LoopyShamus.bin -Out title.png
 #   ./scripts/capture.ps1 -Rom ..\LoopyShamus.bin -Keys "Z,WAIT:1500,RIGHT:900" -Shots 3
 #
-# A relative -Out is saved in the screenshots folder beside the repo, created
-# if missing, so runs never litter the repo. An absolute -Out is used as given.
+# A relative -Out or -Log is saved in the screenshots folder beside the repo,
+# created if missing, so runs never litter the repo. An absolute path is used
+# as given.
 #
 # Keys are comma separated, from: ENTER UP DOWN LEFT RIGHT Z X A S Q W
 # (as bound in the emulator's loopymse.ini: Enter=Start, Z=A, X=B, A=C, S=D,
@@ -97,7 +98,10 @@ if (-not ("Win32Cap" -as [type])) {
 $romFull = (Resolve-Path -LiteralPath $Rom -ErrorAction Stop).Path
 $logFull = ""
 if ($Log -ne "") {
-    $logFull = if ([System.IO.Path]::IsPathRooted($Log)) { $Log } else { Join-Path (Get-Location).Path $Log }
+    # A relative -Log goes beside the screenshots, as a relative -Out does:
+    # resolved against the working directory it once landed in the repo.
+    $logFull = if ([System.IO.Path]::IsPathRooted($Log)) { $Log } else { [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../../screenshots/$Log")) }
+    New-Item -ItemType Directory -Force (Split-Path $logFull) | Out-Null
 }
 
 if (-not $LoopyMSEPath) { $LoopyMSEPath = Join-Path $PSScriptRoot "..\..\LoopyMSE-mouse" }

@@ -8,7 +8,7 @@
 // FITNESS FOR A PARTICULAR PURPOSE.
 //
 //
-// Free-running millisecond clock for the Casio Loopy build of Sopwith.
+// Free-running millisecond clock (first written for loopy-sopwith).
 //
 
 #ifndef __LP_CLOCK_H__
@@ -18,6 +18,20 @@
 
 // Start the hardware clock. Safe to call more than once.
 void LP_ClockInit(void);
+
+// After LP_ClockInit: on a console, move the clock onto a free-running
+// counter so that interrupts the BIOS holds off cost no time. Does nothing
+// under emulation, where counting interrupts is exact. See lp_clock.c.
+void LP_ClockCalibrate(void);
+
+// Whether LP_ClockCalibrate found a console and the clock runs on the
+// counter.
+int LP_ClockOnCounter(void);
+
+// How many times the tick handler has run. Without loss this keeps pace
+// with LP_ClockTicks(); on a console, the difference is what counting
+// interrupts would have lost (the profiler's IRQ line).
+uint32_t LP_ClockIsrRuns(void);
 
 // Milliseconds since LP_ClockInit(). Counts real elapsed time whatever the
 // CPU is doing, which is the whole point -- see lp_clock.c.
@@ -39,7 +53,7 @@ uint32_t LP_ClockTicks(void);
 uint32_t LP_ClockFine(void);
 #define LP_CLOCK_FINE_PER_MS 2000u
 
-// ITU4 compare-match handler. Referenced by the vector table in boot/.
+// ITU1 compare-match handler. Referenced by the vector table in boot/.
 void LP_ClockISR(void);
 
 #endif

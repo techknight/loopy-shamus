@@ -112,6 +112,10 @@ int main(void)
 	LP_InputInit();
 	LP_SoundInit();
 	LP_ClockInit();
+	// On a console the 2 ms interrupt can be held off by the BIOS and
+	// ticks lost with it, which would run the game slow; this moves the
+	// clock onto a counter that cannot lose them (lp_clock.c).
+	LP_ClockCalibrate();
 
 	LP_TRACE(3);
 

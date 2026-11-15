@@ -11,7 +11,7 @@
 // read off the machine itself. This draws the answers where a console shows
 // them: in the picture's black border, beside the playfield.
 //
-// Seven lines, labelled in the left border with the value in the right. The
+// Eight lines, labelled in the left border with the value in the right. The
 // first five are in tenths of a millisecond:
 //
 //   UPD  average game update per presented frame (every tic run since the
@@ -20,15 +20,20 @@
 //   BLT  average blit (pending bands to the back page; zero in LoopyMSE)
 //   WAI  average wait in bios_vsync for the flip
 //   MAX  the worst UPD + CMP + BLT of the window: the frame that has to fit
-//   TIC  clock ticks per 100 fields. The clock interrupt is every 2 ms and a
-//        field is 16.68 ms, so this reads 834 when no tick is lost. The BIOS
-//        masks interrupts inside bios_vsync; if that swallows ticks the
-//        governor's clock runs slow, the game with it, and this reads low by
-//        the same proportion. (Fields are counted by rounding each interval
-//        between two flips to a whole number of them, so a long frame does
-//        not disturb it.)
+//   TIC  clock ticks per 100 fields. A tick is 2 ms and a field is 16.68 ms,
+//        so this reads 834 when the governor's clock keeps time; low means
+//        the game runs slow by the same proportion. (Fields are counted by
+//        rounding each interval between two flips to a whole number of them,
+//        so a long frame does not disturb it.)
 //   PRS  frames presented per 100 fields, which is the game's tic rate where
 //        every tic is drawn: 21-30 in play on Beginner, 100 at most
+//   IRQ  times the 2 ms interrupt ran per 100 fields. On a console the BIOS
+//        holds it off (inside bios_vsync above all) and two ticks can merge
+//        into one run, so this can read under 834; the clock no longer
+//        counts runs there (lp_clock.c), and the shortfall is what it would
+//        have lost. Its first digit is 1 when the clock is on the console's
+//        free-running counter (1834 = no loss), 0 when counting interrupts,
+//        as under LoopyMSE.
 //
 // A window is 64 presented frames. The numbers are drawn once at the end of
 // each window, not every frame: drawing them is work the next frame's compose
@@ -38,7 +43,7 @@
 //
 // The same values go to the trace register as each window closes, for
 // LoopyMSE's log: 0x1nnn UPD, 0x2nnn CMP, 0x3nnn BLT, 0x4nnn WAI, 0x5nnn MAX,
-// 0x6nnn TIC, 0x7nnn PRS.
+// 0x6nnn TIC, 0x7nnn PRS, 0x8nnn IRQ.
 //
 // PROFILE=1 times with the 2 ms tick, which runs anywhere; over a window the
 // averages come out to about 0.03 ms, but MAX is only good to a tick.
@@ -73,6 +78,7 @@ static uint32_t worst;
 static uint32_t frames;
 static uint32_t last_flip;
 static uint32_t span_fine, span_fields;
+static uint32_t isr_mark;
 
 uint32_t LP_ProfileNow(void)
 {
@@ -116,13 +122,14 @@ static uint32_t Tenths(uint32_t fine)
 void LP_ProfileInit(void)
 {
 	static const char *const label[] = {
-		"UPD", "CMP", "BLT", "WAI", "MAX", "TIC", "PRS",
+		"UPD", "CMP", "BLT", "WAI", "MAX", "TIC", "PRS", "IRQ",
 	};
 	unsigned i;
 
 	for (i = 0; i < sizeof label / sizeof label[0]; ++i)
 		LP_VideoBorderText(LABEL_X, LINE_Y(i), label[i]);
 	last_flip = LP_ProfileNow();
+	isr_mark = LP_ClockIsrRuns();
 }
 
 void LP_ProfileFrame(uint32_t now)
@@ -164,6 +171,14 @@ void LP_ProfileFrame(uint32_t now)
 		Show(5, (per_field * 100u + LP_CLOCK_TICK_MS * LP_CLOCK_FINE_PER_MS / 2)
 		        / (LP_CLOCK_TICK_MS * LP_CLOCK_FINE_PER_MS));
 		Show(6, (frames * 100u + span_fields / 2) / span_fields);
+		{
+			uint32_t runs = LP_ClockIsrRuns();
+
+			Show(7, (LP_ClockOnCounter() ? 1000u : 0u)
+			        + ((runs - isr_mark) * 100u + span_fields / 2)
+			          / span_fields);
+			isr_mark = runs;
+		}
 	}
 	worst = 0;
 	frames = 0;

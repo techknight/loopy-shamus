@@ -45,9 +45,12 @@ void LP_DebugPrint(const char *s);
 void LP_PadSample(void);
 
 // Drive the MIDI transmitter. Called from the timer interrupt every 2ms,
-// which is both the time base for the engine pulse train and the byte clock
-// for SCI1; see lp_sound.c.
-void LP_SoundTick(void);
+// which is both the time base for the music and effects and the byte clock
+// for SCI1; see lp_sound.c. `ticks` is how many 2 ms ticks of time have
+// passed since the last call: always 1 under emulation; on a console, where
+// the BIOS can hold the interrupt off past a tick, sometimes 0 or 2
+// (lp_clock.c).
+void LP_SoundTick(unsigned ticks);
 
 // Boot-time checkpoint trace.
 //

@@ -1,6 +1,7 @@
 #pragma once
 
 void serial_begin(int baud);
+void serial_begin_tx(int baud);
 void serial_write(char c);
 void serial_print(char *s);
 int serial_available();

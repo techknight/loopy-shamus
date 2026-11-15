@@ -36,13 +36,27 @@ static void getSerialDivisor(int baud, int* div, int* cks) {
 	*cks = _cks;
 }
 
-void serial_begin(int baud) {
-	// Set up for 8N1 full duplex
+static void serial_configure(int baud) {
 	int div, cks;
 	getSerialDivisor(baud, &div, &cks);
 	PBCR1 = (PBCR1 & 0xFFF0) | 0x000A;
 	SMR0 = 0x00 | cks;
 	BRR0 = div;
+}
+
+// Transmit only, for LP_ClockCalibrate's probe (lp_clock.c). Receiving would
+// mean giving SCI0 an interrupt priority in IPRD, and LoopyMSE asserts on any
+// INTC register but IPRC, so serial_begin would stop the emulator dead.
+// (From loopy-maniac.)
+void serial_begin_tx(int baud) {
+	serial_configure(baud);
+	SCR0 = 0x20; // Transmit enable only; no receiver, no interrupts
+	SSR0; SSR0 = 0x80; // Clear all flags except TDRE
+}
+
+void serial_begin(int baud) {
+	// Set up for 8N1 full duplex
+	serial_configure(baud);
 	SCR0 = 0x70; // Enable transmit, receive, receive interrupts
 	SSR0; SSR0 = 0x80; // Clear all flags except TDRE
 	// Set nonzero interrupt priority for SCI0

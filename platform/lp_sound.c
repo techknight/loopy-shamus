@@ -308,19 +308,36 @@ static void MusicTick(void)
 	++music_pos;
 }
 
+static void EffectsTick(void);
+
 // Called from LP_ClockISR every 2ms. Must stay O(1) and must never poll: an
 // SCI TDRE poll cannot work under emulation, where register reads return 0.
-void LP_SoundTick(void)
+//
+// `ticks` is the time that has passed, in 2 ms ticks. On a console the
+// handler can be held off past a tick (inside bios_vsync, worst of all) and
+// then this call stands for two; the music and the effects step once for
+// each, so their tempo is the clock's and not the interrupt's. The MIDI
+// byte clock still moves one byte a call -- two back to back would overrun
+// SCI1 -- and the queue takes up the difference.
+void LP_SoundTick(unsigned ticks)
 {
-	if (!sound_ready)
+	if (!sound_ready || !ticks)
 		return;
 
 	// Drive the library's byte clock. LPS_Tick moves exactly one MIDI byte
 	// per call, which at 2ms is comfortably slower than the 320us SCI1
 	// needs to shift one out -- so it never has to wait on TDRE.
-	LPS_Tick(LP_CLOCK_TICK_MS);
+	LPS_Tick((uint16_t) (ticks * LP_CLOCK_TICK_MS));
 
-	MusicTick();
+	do {
+		MusicTick();
+		EffectsTick();
+	} while (--ticks);
+}
+
+// One 2 ms step of the sound effects.
+static void EffectsTick(void)
+{
 
 	// The fanfare outranks everything: nothing else is running while
 	// sub_A760 counts the bonus.

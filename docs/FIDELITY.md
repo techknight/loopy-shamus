@@ -704,6 +704,27 @@ loopy-pbob), and stopping the title music -- the one sound-driver call made
 outside the interrupt -- now blocks the interrupt while it queues its
 note-offs.
 
+### The clock that cannot lose a tick
+
+The governor paces the game's tics on the 2 ms interrupt, and the present
+waits in `bios_vsync()`. loopy-maniac timed its console with a stopwatch
+against an on-screen counter and found that interrupt losing **over half its
+ticks** while the game sat in that wait: the compare flag is one bit, the
+BIOS holds interrupts off, and two ticks merge into one handler run. The
+loss follows what is on the screen, so no constant corrects it, and here it
+would run the game -- and the title theme, which counts the same ticks --
+slow by however much time the loop spends in the vblank wait.
+
+So at boot `LP_ClockCalibrate` (`platform/lp_clock.c`, maniac's two-stage
+probe) looks for a console: the debug SCI's transmit flag rising, then ITU2
+seen to count. On a console the tick handler reads the elapsed time from
+ITU2, free-running at the same 2 MHz, and turns it into ticks; a late or
+merged run reads a larger delta and loses nothing. The music and effects
+step once per tick of time, not per handler run. Under LoopyMSE (0.5.3
+checked) the probe finds an emulator, whose interrupts queue rather than
+merge, and nothing changes: the profile build reads `TIC 833` and `IRQ 0833`
+there, as before.
+
 ## Priority
 
 1. **A pass on real hardware** -- still the only oracle for timing. The
@@ -719,15 +740,17 @@ note-offs.
    - Feel, same ROM: Beginner against the reference playthrough, especially
      that the game visibly quickens as a room is cleared, and the title
      tempo jumping with the difficulty toggle.
-   - `LoopyShamus-profile-fine`: read the border. `TIC` is the one that
-     decides something -- about 834 means the 2 ms clock keeps time through
-     `bios_vsync()`, and anything clearly lower means the BIOS's interrupt
-     mask is swallowing ticks and the whole game runs slow by that
-     proportion (the fix would be loopy-maniac's free-running counter).
+   - `LoopyShamus-v1.0-profile-fine`: read the border. `IRQ` first: its
+     leading 1 says the clock found the console and runs on the
+     free-running counter (a 0 there means the probe failed, and the game
+     is back on counting interrupts). The rest of it is how many times the
+     interrupt really ran per 100 fields, so 1834 is no loss and anything
+     lower is what the old clock would have lost. `TIC` should then read
+     about 834 whatever `IRQ` says; if it does not, the clock is wrong.
      Then `MAX` against 16.7 ms, and `BLT`, which no emulator can show.
      `platform/lp_profile.c` explains each line.
-   - `LoopyShamus-profile-fine-autopilot` plays the same script every run,
-     for comparing two builds over identical frames.
+   - `LoopyShamus-v1.0-profile-fine-autopilot` plays the same script every
+     run, for comparing two builds over identical frames.
    - Film the screen at 60 fps and run `tools/motion_metrics.py ticrate` on
      the footage -- the wall-chevron comb survives phone capture (mind
      rolling shutter). Compare against the reference's 12.7-18.2 envelope.
@@ -741,5 +764,11 @@ note-offs.
 
 Not done, and why: blitting only the columns that changed (loopy-pbob cut
 its blit to a third that way) waits for a `BLT` reading that says the blit
-matters at 13-18 tics a second; and the exception reporter and hang watchdog
-loopy-attorney grew are only useful with a serial cable on the console.
+matters at 13-18 tics a second -- and the walls animate in nearly every
+band, so a band's span is mostly its whole width here; the exception
+reporter and hang watchdog loopy-attorney grew are only useful with a
+serial cable on the console; and one wait state on the cartridge in place
+of the BIOS's two (WCR3, loopy-pbob's perf.md, pass 18) would take a third
+off every cartridge fetch, but whether a given flash cart or mask ROM
+answers in time is a property of the cartridge, so it is the user's call
+and needs a console.
