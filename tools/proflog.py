@@ -17,9 +17,10 @@ LoopyMSE's .sav, beside the ROM) and run this.
   --boot N         report boot N (default: the last one that logged a window)
   --every-boot     report every boot kept
   --all            list every window, not only the grouped table
-  --stopwatch S    the seconds a stopwatch measured between the boot's first
-                   and last press of START: the console's clock is checked
-                   against it
+  --stopwatch S    optional: the seconds a stopwatch measured between the
+                   boot's first and last press of START, to check the
+                   console's clock against it (the display's field rate
+                   already checks it; see FIDELITY.md)
   --vs OTHER       the same situations from another log (LoopyMSE's, say)
                    beside this one's
 
@@ -45,6 +46,8 @@ REC = ">IIIHH4HH3HHHHB3BBBBBBBbBBB"
 WINDOW = 64
 FINE_PER_MS = 2000
 TICK_FINE = 2 * FINE_PER_MS
+# Ticks per 100 NTSC fields of 16.683 ms: what TIC reads on a true clock.
+TIC_NTSC = 100 * 16.6833 / 2
 
 SPEED = ["Beginner", "Novice", "Advanced", "Expert"]
 LEVEL = ["level 1", "level 2", "the Lair"]
@@ -237,6 +240,12 @@ def report_boot(b, show_all, stopwatch):
           " lost by the interrupt alone, the counter %s"
           % (whole["tic"], whole["lost"],
              "keeping them" if b["flags"] & F_COUNTER else "not in use"))
+    # Each flip interval is rounded to whole fields, so a counter running
+    # fast or slow by up to ~10% moves TIC by the same proportion: the
+    # display's field rate checks the clock with no stopwatch. LoopyMSE
+    # runs its fields at 60 Hz flat and reads about -0.2% here.
+    print("  the clock against the display's field rate (NTSC, 16.683 ms):"
+          " %+.2f%%" % ((whole["tic"] / TIC_NTSC - 1.0) * 100.0))
     print("  loop passes that ran 2, 3, 4 tics: %d, %d, %d (4 is the cap; past it time is dropped)"
           % tuple(whole["multi"]))
     if show_all:

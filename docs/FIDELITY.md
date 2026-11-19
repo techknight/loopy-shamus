@@ -760,18 +760,25 @@ a console the blit will cost most of what a full screen does.
      that the game visibly quickens as a room is cleared, and the title
      tempo jumping with the difficulty toggle.
    - `LoopyShamus-v1.0-profile-fine`: play it and dump the SRAM; no photos
-     of the border are needed, since every window goes into the log. Start
-     a stopwatch and press START at the same moment, play, and some minutes
-     later stop the stopwatch and press START again; note the seconds. Play
+     of the border are needed, since every window goes into the log. Play
      the title, level 1 and a few deaths, and if possible some of each
      speed. Keep a session under ten minutes, or the ring starts over its
-     oldest windows. Then `tools/proflog.py DUMP --stopwatch SECONDS`.
-     What it answers first is the clock: whether it found the console and
-     runs on the free-running counter, how many ticks the interrupt alone
-     loses, `TIC` near 834, and the console's clock against the stopwatch.
+     oldest windows. Then `tools/proflog.py DUMP`. What it answers first is
+     the clock: whether it found the console and runs on the free-running
+     counter, how many ticks the interrupt alone loses, and `TIC` near 834.
      Then `MAX` against 16.7 ms, and `BLT`, which no emulator can show. The
      border still shows the same numbers (`IRQ`'s leading 1 is the counter;
      `platform/lp_profile.c` explains each line).
+
+     No stopwatch is needed. The counter's rate is settled: loopy-maniac
+     stopwatched this same counter on its console (ITU2 at F_CPU/8, two
+     120 s rounds, exactly 2.000 MHz), and loopy-prince's ten-minute check
+     on the same clock agreed. The log checks it again against the
+     display's own field rate: each flip interval is rounded to whole
+     fields, so `TIC` drifts from 834 by any error in the counter's rate
+     (up to the 10% or so where the rounding would slip a field), and the
+     reader prints that error. START still marks the clock if a stopwatch
+     check is ever wanted (`--stopwatch`).
    - `LoopyShamus-v1.0-profile-fine-autopilot` plays the same script every
      run, for comparing two builds over identical frames, and against
      LoopyMSE's log of the same script (`--vs`). It logs into the same SRAM

@@ -179,9 +179,10 @@ void LP_ProfilePass(const shamus_game_t *g, int ran)
 			++multi[(ran > 4 ? 4 : ran) - 2];
 	}
 
-	// START does nothing in the game, so it is the stopwatch's button:
-	// press it as the stopwatch starts and again as it stops, and the
-	// reader sets the console's clock against the stopwatch.
+	// START does nothing in the game, so it marks the clock for a
+	// stopwatch check, if one is ever wanted: pressed as the stopwatch
+	// starts and again as it stops. (The display's fields already check
+	// the clock; see tools/proflog.py.)
 	if (start && !start_was)
 		LP_PlogMark(LP_PLOG_MARK_START, 0);
 	start_was = start;
