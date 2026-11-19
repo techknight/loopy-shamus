@@ -100,7 +100,7 @@ when it changes (they are stamped into `obj/.flags`):
 | `SPLASH=0` | no Sticker Shock screen |
 | `CHEAT=1` | L and R tour the rooms, both levels and the Lair |
 | `AUTOPILOT=1` | a replay script in place of the pad (`platform/lp_autopilot.c`) |
-| `PROFILE=1` | frame times drawn in the border (`platform/lp_profile.c`) |
+| `PROFILE=1` | frame times drawn in the border (`platform/lp_profile.c`) and logged into the cart's SRAM, read with `tools/proflog.py` |
 | `PROFFINE=1` | the same at microsecond grain; console only |
 | `TRACE=1` | boot checkpoints on a VDP scratch register, which LoopyMSE logs |
 
@@ -152,7 +152,8 @@ Beyond level two is the Shadow's Lair, where twenty shots finish it.
   instructions fetched from the cartridge: data accesses and the DMA blit
   are free there. So the per-tic pixel loops run from the CPU's on-chip
   RAM, `tools/ramcheck.py` fails the link if they stop doing so, and frame
-  times are read off the console's own screen with `PROFILE=1`.
+  times are measured on the console itself with `PROFILE=1`, which logs
+  them into the cartridge's SRAM for `tools/proflog.py`.
 
 ## Testing
 

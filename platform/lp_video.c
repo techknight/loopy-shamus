@@ -137,6 +137,16 @@ static uint16_t pend[2] = {
 	(1u << (FB_H / BLIT_ROWS_PER_BURST)) - 1,
 };
 
+#ifdef LP_PROFILE
+// Bands sent since boot, for the profiler's SRAM log.
+static uint32_t blit_bands;
+
+uint32_t LP_VideoBlitBands(void)
+{
+	return blit_bands;
+}
+#endif
+
 static void BlitBandsToPage(int page, unsigned bands)
 {
 	int band;
@@ -147,6 +157,9 @@ static void BlitBandsToPage(int page, unsigned bands)
 
 		if (!(bands & 1))
 			continue;
+#ifdef LP_PROFILE
+		++blit_bands;
+#endif
 		src = framebuffer + band * BLIT_ROWS_PER_BURST * FB_W;
 		dst = (uint32_t) &VDP.BITMAP_VRAM_8BIT[PAGE_VRAM_OFF(page)
 		          + (uint32_t) (band * BLIT_ROWS_PER_BURST * FB_W)];

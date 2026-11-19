@@ -17,7 +17,8 @@
 # hardware dependency so host/ can build the same sources natively for
 # debugging and regression testing. See Makefile.host.
 
-# Cart battery-backed save RAM (high scores).
+# Cart battery-backed save RAM. The game saves nothing; PROFILE=1 builds
+# keep their log there (platform/lp_proflog.c assumes 8K).
 SRAMSIZE  = 8K
 # The game core is iterative, not recursive; the template default is 2K and
 # 8K is comfortable headroom.
@@ -95,7 +96,9 @@ endif
 
 # Frame-time breakdown of the shipping loop, drawn in the left border where a
 # console shows it and repeated on the trace register for LoopyMSE's log; see
-# platform/lp_profile.c for what each line means.
+# platform/lp_profile.c for what each line means. Every window of it is also
+# logged into the cartridge's SRAM (platform/lp_proflog.c), which the game
+# does not otherwise use: dump it and read it with tools/proflog.py.
 #
 # PROFFINE=1 times with the timer's own counter (half-microsecond steps) where
 # PROFILE alone has the 2 ms tick. Console builds only: LoopyMSE asserts on

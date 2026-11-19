@@ -725,6 +725,25 @@ checked) the probe finds an emulator, whose interrupts queue rather than
 merge, and nothing changes: the profile build reads `TIC 833` and `IRQ 0833`
 there, as before.
 
+### The log in SRAM
+
+The game keeps nothing in its SRAM, so a profile build (`PROFILE=1` or
+`PROFFINE=1`) logs there, after loopy-pbob's and loopy-prince's PROFLOG:
+every window of the border readout as raw counts, with what the game was
+doing over it (title, death or fanfare frames, level, room, speed, enemies
+and shots alive, tics run, passes that had to catch up, bands blitted, the
+worst frame's own phases), and the moments around it -- START pressed, a game
+begun, a life lost, a new level, back to the title. Each power-on is a boot
+of its own, tagged with the ROM's checksum; nothing is cleared at power-on.
+The windows are a ring of 142, about ten minutes. `tools/proflog.py` reads a
+dump, word-swapped or not, groups the windows by situation and, with
+`--vs`, sets two logs side by side. `platform/lp_proflog.c` has the layout.
+
+LoopyMSE writes its copy beside the ROM as `.sav`. Two autopilot sessions
+there (0.5.3) read back as two boots, every mark in place, `TIC 833`, nothing
+lost, and eight or nine of the eleven bands blitted each frame in play: on
+a console the blit will cost most of what a full screen does.
+
 ## Priority
 
 1. **A pass on real hardware** -- still the only oracle for timing. The
@@ -740,17 +759,24 @@ there, as before.
    - Feel, same ROM: Beginner against the reference playthrough, especially
      that the game visibly quickens as a room is cleared, and the title
      tempo jumping with the difficulty toggle.
-   - `LoopyShamus-v1.0-profile-fine`: read the border. `IRQ` first: its
-     leading 1 says the clock found the console and runs on the
-     free-running counter (a 0 there means the probe failed, and the game
-     is back on counting interrupts). The rest of it is how many times the
-     interrupt really ran per 100 fields, so 1834 is no loss and anything
-     lower is what the old clock would have lost. `TIC` should then read
-     about 834 whatever `IRQ` says; if it does not, the clock is wrong.
-     Then `MAX` against 16.7 ms, and `BLT`, which no emulator can show.
-     `platform/lp_profile.c` explains each line.
+   - `LoopyShamus-v1.0-profile-fine`: play it and dump the SRAM; no photos
+     of the border are needed, since every window goes into the log. Start
+     a stopwatch and press START at the same moment, play, and some minutes
+     later stop the stopwatch and press START again; note the seconds. Play
+     the title, level 1 and a few deaths, and if possible some of each
+     speed. Keep a session under ten minutes, or the ring starts over its
+     oldest windows. Then `tools/proflog.py DUMP --stopwatch SECONDS`.
+     What it answers first is the clock: whether it found the console and
+     runs on the free-running counter, how many ticks the interrupt alone
+     loses, `TIC` near 834, and the console's clock against the stopwatch.
+     Then `MAX` against 16.7 ms, and `BLT`, which no emulator can show. The
+     border still shows the same numbers (`IRQ`'s leading 1 is the counter;
+     `platform/lp_profile.c` explains each line).
    - `LoopyShamus-v1.0-profile-fine-autopilot` plays the same script every
-     run, for comparing two builds over identical frames.
+     run, for comparing two builds over identical frames, and against
+     LoopyMSE's log of the same script (`--vs`). It logs into the same SRAM
+     as its own boots; dump after each ROM, or keep the two together under
+     ten minutes.
    - Film the screen at 60 fps and run `tools/motion_metrics.py ticrate` on
      the footage -- the wall-chevron comb survives phone capture (mind
      rolling shutter). Compare against the reference's 12.7-18.2 envelope.

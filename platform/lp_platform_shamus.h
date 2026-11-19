@@ -58,6 +58,9 @@ void LP_VideoTouchAll(void);
 // profiler's readout. Framebuffer coordinates; keep x out of the playfield.
 void LP_VideoBorderText(int x, int y, const char *s);
 
+// PROFILE=1 builds only: 16-row bands blitted since boot, both pages.
+uint32_t LP_VideoBlitBands(void);
+
 // XOR eight pixels into the framebuffer, MSB leftmost -- the same operation
 // the original performs on its character definitions, so drawing the same
 // span twice erases it. See lp_video.c.

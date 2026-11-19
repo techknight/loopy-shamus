@@ -202,6 +202,7 @@ int main(void)
 		// blit overwrites the stale back page.
 		t1 = LP_ProfileNow();
 		LP_ProfileAdd(LP_PROF_UPDATE, t1 - t0);
+		LP_ProfilePass(&game, tics);
 
 		if (need_present) {
 			LP_VideoCompose(&game.vic);
