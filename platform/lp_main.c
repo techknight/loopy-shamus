@@ -19,6 +19,7 @@
 
 #include "lp_platform.h"
 #include "lp_platform_shamus.h"
+#include "lp_cartwait.h"
 #include "lp_clock.h"
 #include "lp_profile.h"
 #include "lp_splash.h"
@@ -104,6 +105,10 @@ static unsigned ReadInput(void)
 int main(void)
 {
 	LP_TRACE(1);
+
+	// The cartridge at one wait state instead of the BIOS's two: every
+	// fetch from it a third quicker (lp_cartwait.c).
+	LP_CartWaitInit();
 
 	LP_VideoInit();
 

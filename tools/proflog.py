@@ -55,7 +55,7 @@ MARKS = {1: "START", 2: "game begun", 3: "back to the title", 4: "life lost",
          5: "new level"}
 
 ST_TITLE, ST_PLAY, ST_DYING, ST_FANFARE, ST_SHADOW = 1, 2, 4, 8, 16
-F_FINE, F_AUTOPILOT, F_COUNTER = 1, 2, 4
+F_FINE, F_AUTOPILOT, F_COUNTER, F_ONEWAIT = 1, 2, 4, 8
 
 
 def find_log(data):
@@ -145,6 +145,8 @@ def flags_text(f):
         out.append("AUTOPILOT")
     out.append("clock on the free-running counter" if f & F_COUNTER
                else "clock counting interrupts")
+    out.append("cartridge at one wait state" if f & F_ONEWAIT
+               else "cartridge at the BIOS's two wait states")
     return ", ".join(out)
 
 

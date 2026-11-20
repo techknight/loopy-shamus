@@ -64,6 +64,7 @@
 
 #include "lp_platform.h"
 #include "lp_platform_shamus.h"
+#include "lp_cartwait.h"
 #include "lp_clock.h"
 #include "lp_profile.h"
 #include "lp_proflog.h"
@@ -161,7 +162,8 @@ void LP_ProfileInit(void)
 #ifdef LP_AUTOPILOT
 	            LP_PLOG_F_AUTOPILOT |
 #endif
-	            (LP_ClockOnCounter() ? LP_PLOG_F_COUNTER : 0));
+	            (LP_ClockOnCounter() ? LP_PLOG_F_COUNTER : 0) |
+	            (LP_CartWaitOne() ? LP_PLOG_F_ONEWAIT : 0));
 }
 
 void LP_ProfilePass(const shamus_game_t *g, int ran)

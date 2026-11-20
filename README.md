@@ -103,6 +103,7 @@ when it changes (they are stamped into `obj/.flags`):
 | `PROFILE=1` | frame times drawn in the border (`platform/lp_profile.c`) and logged into the cart's SRAM, read with `tools/proflog.py` |
 | `PROFFINE=1` | the same at microsecond grain; console only |
 | `TRACE=1` | boot checkpoints on a VDP scratch register, which LoopyMSE logs |
+| `CARTWAIT=2` | the cartridge at the BIOS's two wait states instead of one (`platform/lp_cartwait.c`) |
 
 A tree on a Windows drive (`/mnt/...`) is built from a copy in
 `~/.cache/loopy-shamus-build`, because compiling on the Windows drive is
@@ -114,6 +115,12 @@ Write the ROM from `release/` (or `LoopyShamus.bin`) to a Floopy Drive,
 or open it in LoopyMSE (`scripts/run-emu.sh LoopyShamus.bin`; LoopyMSE
 and the Loopy BIOS images it needs are not part of this repository). MAME
 takes the copy in `release/LittleEndian-for-MAME/`.
+
+The ROM runs the cartridge at one wait state instead of the BIOS's two,
+which makes every instruction fetched from it a third quicker. Floopy
+Drives from two manufacturing batches handle it. A cartridge that could not
+keep up would misread the ROM; build for it with `scripts/build.sh
+CARTWAIT=2`.
 
 | Loopy | What it does |
 |---|---|

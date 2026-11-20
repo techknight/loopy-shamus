@@ -752,10 +752,12 @@ a console the blit will cost most of what a full screen does.
    checklist, in order:
    - The v1.0 release ROM: that it boots, shows the Sticker Shock screen
      and draws the game at all. The on-chip
-     section, the helpers in work RAM and the fast bitmap bit have each run
-     on a console in the sibling ports, but never in this one. A picture
-     with wrong or missing pixels in the playfield points at the fast bitmap
-     bit first (`ProgramLayers`, lp_video.c).
+     section, the helpers in work RAM, the fast bitmap bit and one wait
+     state on the cartridge have each run on a console in the sibling ports,
+     but never in this one. A picture with wrong or missing pixels in the
+     playfield points at the fast bitmap bit first (`ProgramLayers`,
+     lp_video.c); a crash or a game that behaves oddly from the start, at
+     the wait state (try a `CARTWAIT=2` build).
    - Feel, same ROM: Beginner against the reference playthrough, especially
      that the game visibly quickens as a room is cleared, and the title
      tempo jumping with the difficulty toggle.
@@ -798,10 +800,17 @@ a console the blit will cost most of what a full screen does.
 Not done, and why: blitting only the columns that changed (loopy-pbob cut
 its blit to a third that way) waits for a `BLT` reading that says the blit
 matters at 13-18 tics a second -- and the walls animate in nearly every
-band, so a band's span is mostly its whole width here; the exception
+band, so a band's span is mostly its whole width here; and the exception
 reporter and hang watchdog loopy-attorney grew are only useful with a
-serial cable on the console; and one wait state on the cartridge in place
-of the BIOS's two (WCR3, loopy-pbob's perf.md, pass 18) would take a third
-off every cartridge fetch, but whether a given flash cart or mask ROM
-answers in time is a property of the cartridge, so it is the user's call
-and needs a console.
+serial cable on the console.
+
+Done since: the cartridge runs at one wait state in place of the BIOS's two
+(`platform/lp_cartwait.c`, WCR3 0xA800 -> 0xA000 at boot, from work RAM).
+loopy-umihara's test settled whether the Floopy Drive keeps up: both of the
+owner's, from different manufacturing batches, read the whole ROM correctly
+at that setting as data and as code, and ran that game on it without a fault
+(2026-11-15). Every fetch from the cartridge is a third quicker; the game's
+pace is unchanged, since it is set by the clock, but each frame costs less.
+LoopyMSE reads WCR3 as 0 and is left alone. `CARTWAIT=2` keeps the BIOS's
+setting for a cartridge that cannot keep up, and the profile log records
+which setting each boot ran at.

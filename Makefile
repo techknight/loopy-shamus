@@ -130,6 +130,15 @@ ifeq ($(SPLASH),0)
 CFLAGS += -DLP_NO_SPLASH
 endif
 
+# The cartridge runs at one wait state instead of the BIOS's two
+# (platform/lp_cartwait.c, from loopy-umihara, whose test passed on two
+# Floopy Drives from different batches). CARTWAIT=2 keeps the BIOS's
+# setting, for a cartridge that cannot keep up.
+CARTWAIT ?= 1
+ifeq ($(CARTWAIT),2)
+CFLAGS += -DLP_CARTWAIT_BIOS
+endif
+
 # Extra flags from the command line, for a diagnostic build.
 CFLAGS += $(CFLAGS_EXTRA)
 
@@ -139,7 +148,7 @@ CFLAGS += $(CFLAGS_EXTRA)
 # ROM. The set of switches is stamped into a sentinel every object depends
 # on; its timestamp moves only when the set changes. (Pattern from LoopyDOOM.)
 .DEFAULT_GOAL := all
-FLAGSIG := SRAMSIZE=$(SRAMSIZE) STACKSIZE=$(STACKSIZE) OPTIMIZE=$(OPTIMIZE) AUTOPILOT=$(AUTOPILOT) TRACE=$(TRACE) PROFILE=$(PROFILE) PROFFINE=$(PROFFINE) CHEAT=$(CHEAT) SPLASH=$(SPLASH) EXTRA=$(CFLAGS_EXTRA)
+FLAGSIG := SRAMSIZE=$(SRAMSIZE) STACKSIZE=$(STACKSIZE) OPTIMIZE=$(OPTIMIZE) AUTOPILOT=$(AUTOPILOT) TRACE=$(TRACE) PROFILE=$(PROFILE) PROFFINE=$(PROFFINE) CHEAT=$(CHEAT) SPLASH=$(SPLASH) CARTWAIT=$(CARTWAIT) EXTRA=$(CFLAGS_EXTRA)
 .PHONY: force
 force:
 $(OBJDIR)/.flags: force

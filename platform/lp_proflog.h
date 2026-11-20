@@ -50,6 +50,7 @@ typedef struct {
 #define LP_PLOG_F_FINE      0x01  // PROFFINE=1
 #define LP_PLOG_F_AUTOPILOT 0x02  // AUTOPILOT=1
 #define LP_PLOG_F_COUNTER   0x04  // the clock is on the free-running counter
+#define LP_PLOG_F_ONEWAIT   0x08  // the cartridge at one wait state (WCR3)
 
 // Marks: the clock at a moment worth knowing.
 #define LP_PLOG_MARK_START 1      // START pressed (the stopwatch's marks)
