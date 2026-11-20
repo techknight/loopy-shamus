@@ -71,12 +71,6 @@ assumed.
 
 ## Not done
 
-**Instrument choice.** `LPSND_SHOT_PROG` (80) and `LPSND_BOOM_PROG` (39, the
-drum kit) are guesses. The uPD937's preset list is undocumented beyond what
-`lps_romscan.py` recovered from the wavetable ROM, and nothing in it is
-labelled. They need tuning by ear, and both are `#ifndef`-guarded so they can
-be overridden from the make line without editing source.
-
 **Instrument choice.** `LPSND_SHOT_PROG` (80), `LPSND_BOOM_PROG` (39, the drum
 kit), `LPSND_PICKUP_PROG` (11), `LPSND_MELODY_PROG` (1) and `LPSND_BASS_PROG`
 (33) are guesses. The uPD937's preset list is undocumented beyond what
