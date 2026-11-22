@@ -178,9 +178,19 @@ Both are approximations on one MIDI effects channel of things the VIC did
 with three oscillators and a noise register, and both run exactly as long as
 the sequences they accompany:
 
-- **Death** (`sub_A4BC`): the original feeds the RNG to `VIC_NOISE` and a
-  rising index to two oscillators for ~0.9 s. The port plays a rising sweep
-  on the boom program for the same span (`LP_SoundDeath`).
+- **Death** (`sub_A4BC`): X runs 0 to 255 over 0.885 s; each pass writes the
+  RNG to `VIC_NOISE` (bit 7 switching the noise on or off, the rest its
+  pitch) and X to OSC2 and OSC3, which are off while X is below `$80`. So:
+  stuttering noise throughout, alone for the first half, then a tone whose
+  divisor falls by one a pass, creeping up an octave in a quarter of a second
+  and racing up four more in the last tenth. The port follows that shape
+  (since 2026-11-22; before, a linear climb on the drum kit): a random value
+  every 24 ms strikes the explosion's drum at a random pitch in its zone or
+  silences it, and from halfway the tone plays OSC2's pitch from the
+  cartridge's own values, at the recorded tuning, on the theme's program on
+  channel 3, struck only when its semitone changes and cut off above MIDI 96.
+  OSC3's octave is left out: one MIDI byte every 2 ms cannot carry it as well
+  as the tone and the noise.
 - **Level fanfare** (`sub_A760`): three oscillators in contrary motion for
   3.24 s while the bonus counts up. One channel cannot do contrary motion;
   a rising two-note trill on its own program stands in

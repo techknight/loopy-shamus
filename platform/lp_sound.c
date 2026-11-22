@@ -102,11 +102,51 @@ static volatile uint8_t pickup_ticks; /* $A1, 5 down to 1 */
 static const uint8_t pickup_note[EFFECT_TICS + 1] = { 0, 46, 46, 46, 46, 46 };
 static const uint8_t shot_note[EFFECT_TICS + 1] = { 0, 40, 42, 43, 45, 47 };
 
-// sub_A4BC's loop writes the RNG to VIC_NOISE and its index to two
-// oscillators, X rising 0..255 -- noise under a rising sweep for the length
-// of the death animation. 450 ticks of the 2 ms clock is that ~0.9 s.
-#define DEATH_TICKS 450
+// sub_A4BC, the death. Its loop runs X from 0 to 255, and each pass writes
+// the RNG (sub_B678) to VIC_NOISE and X to OSC2 and OSC3, then redraws the
+// player three times, which is what paces it: 905k cycles in all, 0.885 s,
+// 442 ticks of the 2 ms clock. So:
+//
+// - All the way through, noise: a random byte each pass, whose bit 7 turns
+//   the noise voice on or off and whose rest is its pitch -- a crackle that
+//   stutters. Here a random value every DEATH_NOISE_EVERY ticks strikes the
+//   explosion's drum (the same noise voice in the original) at a random
+//   pitch within its zone, or silences it.
+// - For the first half nothing else: X below $80 leaves OSC2 and OSC3 off.
+// - From $80 a tone, OSC2 = X: its divisor falls by one a pass, so the pitch
+//   creeps up an octave over the first quarter-second and then races up
+//   four more in the last tenth. death_sweep[] is that pitch, by
+//   tools/extract_music.py's conversion at its recorded tuning, cut off
+//   above MIDI 96 where the synth stops. It is struck only when the
+//   semitone changes (the pickup's lesson: a re-strike reads as a new note),
+//   on the theme's program on channel 3, which nothing else uses, so the
+//   noise keeps channel 2. OSC3's octave above it is left out: the MIDI
+//   wire's byte a 2 ms cannot carry both voices and the noise.
+//
+// It was a linear climb on the drum kit for the whole 0.9 s until
+// 2026-11-22.
+#define DEATH_TICKS 442
+#define DEATH_NOISE_EVERY 12     /* 24 ms between noise steps */
+#define DEATH_TONE_EVERY 5       /* the tone changes at most every 10 ms */
+#define DEATH_CHANNEL 3
+#ifndef LPSND_DEATH_PROG
+#define LPSND_DEATH_PROG LPSND_MELODY_PROG
+#endif
 static volatile uint16_t death_ticks;
+static uint8_t death_tone;       /* sounding on DEATH_CHANNEL, 0 for none */
+static uint8_t death_rng = 0x5A;
+
+// OSC2 = $80 + k, as a MIDI note; 0 above the synth's range.
+static const uint8_t death_sweep[128] = {
+	36, 36, 36, 36, 36, 36, 36, 37, 37, 37, 37, 37, 37, 37, 38, 38,
+	38, 38, 38, 38, 39, 39, 39, 39, 39, 39, 40, 40, 40, 40, 40, 40,
+	41, 41, 41, 41, 41, 42, 42, 42, 42, 42, 42, 43, 43, 43, 43, 44,
+	44, 44, 44, 44, 45, 45, 45, 45, 46, 46, 46, 46, 47, 47, 47, 47,
+	48, 48, 48, 48, 49, 49, 49, 50, 50, 50, 51, 51, 51, 52, 52, 52,
+	53, 53, 53, 54, 54, 54, 55, 55, 56, 56, 57, 57, 58, 58, 59, 59,
+	60, 60, 61, 61, 62, 63, 63, 64, 65, 65, 66, 67, 68, 69, 70, 71,
+	72, 73, 74, 75, 77, 78, 80, 82, 84, 86, 89, 92, 96,  0,  0,  0,
+};
 
 // sub_A760's fanfare sweeps three oscillators in contrary motion for its
 // measured 3.24 s. One MIDI channel cannot do contrary motion; a rising
@@ -142,6 +182,7 @@ void LP_SoundInit(void)
 	if (sound_ready) {
 		LPS_Program(MUSIC_MELODY_CHANNEL, LPSND_MELODY_PROG);
 		LPS_Program(MUSIC_BASS_CHANNEL, LPSND_BASS_PROG);
+		LPS_Program(DEATH_CHANNEL, LPSND_DEATH_PROG);
 	}
 }
 
@@ -421,17 +462,38 @@ static void EffectsTick(void)
 	// The death outranks everything else: nothing else is audible while
 	// sub_A4BC runs, because nothing else is running.
 	if (death_ticks) {
-		// The sweep rises as the animation's X did: bottom to top
-		// across the duration, the boom program supplying the noise.
-		uint8_t note = (uint8_t)
-		    (SWEEP_TOP - (death_ticks *
-		                  (SWEEP_TOP - SWEEP_BOTTOM)) / DEATH_TICKS);
+		unsigned gone = DEATH_TICKS - death_ticks;
+		unsigned x = gone * 256u / DEATH_TICKS;   /* the original's X */
 
-		SetProgram(LPSND_BOOM_PROG);
-		if (note != cur_note)
-			NoteOn(note);
-		if (--death_ticks == 0)
+		if (cur_prog != LPSND_BOOM_PROG) {
 			NoteOff();
+			SetProgram(LPSND_BOOM_PROG);
+		}
+		if (gone % DEATH_NOISE_EVERY == 0) {
+			// x * 5 + odd: every byte once in 256 steps.
+			death_rng = (uint8_t) (death_rng * 5u + 0x3Bu);
+			if (death_rng & 0x80)
+				NoteOn((uint8_t) (SWEEP_BOTTOM - 1 + (death_rng & 3)));
+			else
+				NoteOff();
+		}
+		if (x >= 0x80 && gone % DEATH_TONE_EVERY == 0) {
+			uint8_t want = death_sweep[x - 0x80];
+
+			if (want != death_tone) {
+				if (death_tone)
+					LPS_NoteOff(DEATH_CHANNEL, death_tone);
+				if (want)
+					LPS_NoteOn(DEATH_CHANNEL, want);
+				death_tone = want;
+			}
+		}
+		if (--death_ticks == 0) {
+			NoteOff();
+			if (death_tone)
+				LPS_NoteOff(DEATH_CHANNEL, death_tone);
+			death_tone = 0;
+		}
 		return;
 	}
 
