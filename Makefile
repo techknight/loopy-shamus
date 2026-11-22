@@ -17,8 +17,8 @@
 # hardware dependency so host/ can build the same sources natively for
 # debugging and regression testing. See Makefile.host.
 
-# Cart battery-backed save RAM. The game saves nothing; PROFILE=1 builds
-# keep their log there (platform/lp_proflog.c assumes 8K).
+# Cart battery-backed save RAM: the high score in its last 16 bytes, and in
+# PROFILE=1 builds the profile log below it (platform/lp_save.h; 8K assumed).
 SRAMSIZE  = 8K
 # The game core is iterative, not recursive; the template default is 2K and
 # 8K is comfortable headroom.

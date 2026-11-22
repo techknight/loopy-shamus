@@ -727,7 +727,8 @@ there, as before.
 
 ### The log in SRAM
 
-The game keeps nothing in its SRAM, so a profile build (`PROFILE=1` or
+The game keeps only its high score in SRAM (the last 16 bytes, since
+2026-11-22), so a profile build (`PROFILE=1` or
 `PROFFINE=1`) logs there, after loopy-pbob's and loopy-prince's PROFLOG:
 every window of the border readout as raw counts, with what the game was
 doing over it (title, death or fanfare frames, level, room, speed, enemies
@@ -735,7 +736,7 @@ and shots alive, tics run, passes that had to catch up, bands blitted, the
 worst frame's own phases), and the moments around it -- START pressed, a game
 begun, a life lost, a new level, back to the title. Each power-on is a boot
 of its own, tagged with the ROM's checksum; nothing is cleared at power-on.
-The windows are a ring of 142, about ten minutes. `tools/proflog.py` reads a
+The windows are a ring of 141, about ten minutes. `tools/proflog.py` reads a
 dump, word-swapped or not, groups the windows by situation and, with
 `--vs`, sets two logs side by side. `platform/lp_proflog.c` has the layout.
 

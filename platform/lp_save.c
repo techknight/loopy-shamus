@@ -8,12 +8,12 @@
 // FITNESS FOR A PARTICULAR PURPOSE.
 //
 //
-// Battery-backed save RAM access for the Casio Loopy build of Sopwith.
+// Battery-backed save RAM access (first written for loopy-sopwith). Shamus
+// keeps its high score here (lp_main.c).
 //
-// The cartridge's SRAM stands in for the config file and high score file that
-// the desktop build keeps on disk. Saved blocks are tagged with a magic value
-// and a length so that a fresh (or differently-sized) cart is detected as
-// empty rather than loaded as garbage.
+// Saved blocks are tagged with a magic value and a length so that a fresh
+// (or differently-sized) cart is detected as empty rather than loaded as
+// garbage.
 //
 // SRAM is mapped at 0x02000000; the linker script sizes the region from
 // SRAMSIZE in the makefile.
@@ -27,7 +27,7 @@
 
 #define SRAM_BASE ((volatile uint8_t *) 0x02000000)
 
-#define SAVE_MAGIC 0x53575054u // "SWPT"
+#define SAVE_MAGIC 0x53484D53u // "SHMS"
 
 // Each block: magic (4) + length (2) + payload. Blocks sit at fixed offsets
 // so they can grow independently without disturbing each other.

@@ -6,7 +6,8 @@
 // border one window at a time: the console session is simply played, then
 // the SRAM dumped and read with tools/proflog.py.
 //
-// The game keeps nothing in SRAM, so the log has all 8 KB:
+// The game keeps only its high score in SRAM, in the last 16 bytes
+// (lp_save.h), so the log has the rest:
 //
 //   0x0000  header, 32 bytes
 //   0x0020  the last 16 power-ons, 16 bytes each: the ROM's checksum (which
@@ -14,8 +15,8 @@
 //           ran
 //   0x0120  the last 64 marks, 8 bytes each: START pressed, a game begun,
 //           a life lost, a new level, back to the title
-//   0x0320  windows, a ring of 52-byte records (lp_proflog.h) to the end:
-//           142 of them, about ten minutes of play
+//   0x0320  windows, a ring of 52-byte records (lp_proflog.h) up to the
+//           high score: 141 of them, about ten minutes of play
 //
 // Nothing is cleared at power-on: each one is logged as a new boot after
 // the last, so turning the console off and on before the dump loses
@@ -36,9 +37,10 @@
 
 #include "lp_clock.h"
 #include "lp_proflog.h"
+#include "lp_save.h"
 
 #define SRAM_BASE   ((volatile uint8_t *) 0x02000000)
-#define LOG_END     0x2000u     // SRAMSIZE = 8K, in the Makefile
+#define LOG_END     LP_SAVE_LOG_END     // the high score is above it
 #define LOG_VERSION 1
 
 // The checksum tools/fixrom.py writes into the cartridge header: which

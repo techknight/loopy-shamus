@@ -8,7 +8,7 @@
 // FITNESS FOR A PARTICULAR PURPOSE.
 //
 //
-// Battery-backed save RAM access for the Casio Loopy build of Sopwith.
+// Battery-backed save RAM access (first written for loopy-sopwith).
 //
 
 #ifndef __LP_SAVE_H__
@@ -17,9 +17,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// Fixed offsets within SRAM for each saved block.
-#define LP_SAVE_OFF_CONFIG   0x0000
-#define LP_SAVE_OFF_HISCORES 0x0100
+// Fixed offsets within the 8 KB of SRAM for each saved block.
+//
+// The high score takes the last 16 bytes: a block's header (magic and
+// length, 8 bytes with the struct's padding) and its 8-byte payload. Everything below it is the profile builds' log
+// (lp_proflog.c), which ends at LP_SAVE_LOG_END so that neither can touch
+// the other.
+#define LP_SAVE_OFF_HIGH  0x1FF0
+#define LP_SAVE_LOG_END   LP_SAVE_OFF_HIGH
 
 // Reads a previously saved block. Returns false (leaving dst untouched) if no
 // block of exactly this length has been written at this offset.

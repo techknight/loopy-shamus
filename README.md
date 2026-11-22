@@ -130,6 +130,9 @@ CARTWAIT=2`.
 | D | on the title, the next difficulty |
 | A, on the title | start |
 
+The high score is kept in the cartridge's save memory, so it is still there
+the next time the console is switched on. (The original never saved it.)
+
 Walls kill, and so does everything that moves. Keys and keyholes are taken
 by standing on them, and an unopened keyhole leaves a wall across its room.
 Beyond level two is the Shadow's Lair, where twenty shots finish it.

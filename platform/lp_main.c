@@ -23,6 +23,7 @@
 #include "lp_clock.h"
 #include "lp_fullrun.h"
 #include "lp_profile.h"
+#include "lp_save.h"
 #include "lp_splash.h"
 
 #include "shamus.h"
@@ -45,6 +46,55 @@ void LP_AutopilotAdvance(unsigned tics);
 
 // Button edges seen but not yet handed to a game tic. See ReadInput.
 static uint16_t pending_edges;
+
+// The high score, kept in the cartridge's SRAM so it outlives the session.
+// The original never saves it (main does not even clear $97-$99, so it is
+// whatever RAM powered up holding); the core starts it at zero, and only
+// ever shows it, so it is loaded straight after shamus_game_init and
+// written the moment it rises -- switching off mid-game keeps it. A check
+// word beside it makes a write cut short by a power cut read as no score,
+// not a wrong one.
+//
+// Not in AUTOPILOT or FULLRUN builds: their runs are fixtures, filmed and
+// compared, and must neither start from someone's score nor leave theirs
+// in place of it.
+#if !defined(LP_AUTOPILOT) && !defined(LP_FULLRUN)
+#define LP_KEEP_HIGH
+#endif
+
+#ifdef LP_KEEP_HIGH
+typedef struct {
+	uint32_t high;
+	uint32_t check;         // high ^ HIGH_CHECK
+} high_block_t;
+
+#define HIGH_CHECK 0x5348414Du  /* "SHAM" */
+
+static int saved_high;
+
+static void HighLoad(void)
+{
+	high_block_t b;
+
+	if (LP_SaveRead(LP_SAVE_OFF_HIGH, &b, sizeof b) &&
+	    (b.high ^ HIGH_CHECK) == b.check && b.high < SHAMUS_SCORE_WRAP) {
+		game.high = (int) b.high;
+		saved_high = game.high;
+	}
+}
+
+static void HighKeep(void)
+{
+	high_block_t b;
+
+	if (game.high <= saved_high)
+		return;
+	saved_high = game.high;
+	b.high = (uint32_t) saved_high;
+	b.check = b.high ^ HIGH_CHECK;
+	LP_SaveWrite(LP_SAVE_OFF_HIGH, &b, sizeof b);
+}
+#endif
 
 static unsigned ReadInput(void)
 {
@@ -134,6 +184,9 @@ int main(void)
 	shamus_game_init(&game, DIFFICULTY);
 #ifdef LP_FULLRUN
 	LP_FullrunReset();
+#endif
+#ifdef LP_KEEP_HIGH
+	HighLoad();
 #endif
 
 	LP_TRACE(4);
@@ -229,6 +282,11 @@ int main(void)
 		// sfx accumulates what the field's tics raised and holds its
 		// value across idle iterations -- read it only when a tic ran,
 		// or a shot would retrigger every 2 ms until the next tic.
+#ifdef LP_KEEP_HIGH
+		// The score moves only in a tic.
+		if (tics > 0)
+			HighKeep();
+#endif
 		if (tics > 0) {
 			// The short effects are timed in tics, as the
 			// original's are: step them before this field's new
