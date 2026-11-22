@@ -2483,9 +2483,17 @@ static int cmd_dirty(void)
 	return 0;
 }
 
+// The FULLRUN solver and its check, host/fullrun.c.
+int cmd_fullrun(const char *out);
+int cmd_fullrun_verify(void);
+
 // Keys, keyholes and the doors they open -- the game's objective.
 int main(int argc, char **argv)
 {
+	if (argc >= 2 && strcmp(argv[1], "fullrun") == 0)
+		return cmd_fullrun(argc >= 3 ? argv[2] : NULL);
+	if (argc >= 2 && strcmp(argv[1], "fullrun-verify") == 0)
+		return cmd_fullrun_verify();
 	if (argc >= 2 && strcmp(argv[1], "rooms") == 0 && argc >= 3) {
 		/* Optional third argument: the $88 mask to render with. */
 		unsigned long items = (argc >= 4)
@@ -2554,7 +2562,11 @@ int main(int argc, char **argv)
 	        "  rooms <dir> [items]   PNGs of every room\n"
 	        "  hash                  golden fingerprints, test/golden/\n"
 	        "  title                 title chargen, for tools/compare_title.py\n"
-	        "  cells <room> [item]   screen+colour RAM, for tools/compare_cells.py\n",
+	        "  cells <room> [item]   screen+colour RAM, for tools/compare_cells.py\n"
+	        "\n"
+	        "the FULLRUN=1 cartridge's script (host/fullrun.c):\n"
+	        "  fullrun [out.h]       solve the whole game, write the script\n"
+	        "  fullrun-verify        replay it as the cartridge does\n",
 	        argv[0]);
 	return 2;
 }

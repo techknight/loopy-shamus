@@ -100,6 +100,7 @@ when it changes (they are stamped into `obj/.flags`):
 | `SPLASH=0` | no Sticker Shock screen |
 | `CHEAT=1` | L and R tour the rooms, both levels and the Lair |
 | `AUTOPILOT=1` | a replay script in place of the pad (`platform/lp_autopilot.c`) |
+| `FULLRUN=1` | the whole game played by itself, level one to the Shadow's fall, then round again (`platform/lp_fullrun.c`) |
 | `PROFILE=1` | frame times drawn in the border (`platform/lp_profile.c`) and logged into the cart's SRAM, read with `tools/proflog.py` |
 | `PROFFINE=1` | the same at microsecond grain; console only |
 | `TRACE=1` | boot checkpoints on a VDP scratch register, which LoopyMSE logs |
@@ -165,7 +166,7 @@ Beyond level two is the Shadow's Lair, where twenty shots finish it.
 ## Testing
 
     scripts/check.sh               # everything below, a ROM build and the tree guard
-    make -f Makefile.host check    # nineteen suites over the game core
+    make -f Makefile.host check    # twenty suites over the game core
     make -f Makefile.host golden   # all 32 rooms, fingerprinted
 
 `scripts/check.sh` is what must pass before a commit.
@@ -177,6 +178,18 @@ The host harness builds the same `src/` natively under the address and
 undefined-behaviour sanitisers. Behaviour over time is tested from inside
 the ROM (`AUTOPILOT=1`), since keys synthesised from outside land on a
 minority of frames.
+
+`FULLRUN=1` plays the whole game for filming. Its script,
+`src/fullrun_script.h`, is written by a solver in the host harness
+(`host/fullrun.c`, `make -f Makefile.host fullrun`): a route table over
+every room, position and key worked out from the game's own walls, then
+the real core played with look-ahead and rewinds until the Shadow falls
+without a life lost. The cartridge feeds the core one tic at a time with
+the script's input and entropy for that tic (`src/fullrun.h`), so the run
+plays the same on the host, in LoopyMSE and on a console.
+`shamushost fullrun-verify`, part of the checks, replays it the
+cartridge's way and fails if a change to the core has made it stop
+playing the game through; regenerate it then.
 
 `scripts/capture.ps1` takes screenshots of LoopyMSE and
 `scripts/record-emu.ps1` records it at 60 fps, for

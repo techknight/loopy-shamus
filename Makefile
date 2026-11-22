@@ -130,6 +130,18 @@ ifeq ($(SPLASH),0)
 CFLAGS += -DLP_NO_SPLASH
 endif
 
+# The whole game played by itself, for filming on a console: level one,
+# level two and the Shadow's Lair, from a script the host solver wrote
+# (src/fullrun_script.h, make -f Makefile.host fullrun), then the title and
+# round again. See platform/lp_fullrun.c. Not with AUTOPILOT.
+FULLRUN ?= 0
+ifeq ($(FULLRUN),1)
+ifeq ($(AUTOPILOT),1)
+$(error FULLRUN=1 and AUTOPILOT=1 both drive the game; pick one)
+endif
+CFLAGS += -DLP_FULLRUN
+endif
+
 # The cartridge runs at one wait state instead of the BIOS's two
 # (platform/lp_cartwait.c, from loopy-umihara, whose test passed on two
 # Floopy Drives from different batches). CARTWAIT=2 keeps the BIOS's
@@ -148,7 +160,7 @@ CFLAGS += $(CFLAGS_EXTRA)
 # ROM. The set of switches is stamped into a sentinel every object depends
 # on; its timestamp moves only when the set changes. (Pattern from LoopyDOOM.)
 .DEFAULT_GOAL := all
-FLAGSIG := SRAMSIZE=$(SRAMSIZE) STACKSIZE=$(STACKSIZE) OPTIMIZE=$(OPTIMIZE) AUTOPILOT=$(AUTOPILOT) TRACE=$(TRACE) PROFILE=$(PROFILE) PROFFINE=$(PROFFINE) CHEAT=$(CHEAT) SPLASH=$(SPLASH) CARTWAIT=$(CARTWAIT) EXTRA=$(CFLAGS_EXTRA)
+FLAGSIG := SRAMSIZE=$(SRAMSIZE) STACKSIZE=$(STACKSIZE) OPTIMIZE=$(OPTIMIZE) AUTOPILOT=$(AUTOPILOT) TRACE=$(TRACE) PROFILE=$(PROFILE) PROFFINE=$(PROFFINE) CHEAT=$(CHEAT) SPLASH=$(SPLASH) CARTWAIT=$(CARTWAIT) FULLRUN=$(FULLRUN) EXTRA=$(CFLAGS_EXTRA)
 .PHONY: force
 force:
 $(OBJDIR)/.flags: force

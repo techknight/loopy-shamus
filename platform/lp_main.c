@@ -21,6 +21,7 @@
 #include "lp_platform_shamus.h"
 #include "lp_cartwait.h"
 #include "lp_clock.h"
+#include "lp_fullrun.h"
 #include "lp_profile.h"
 #include "lp_splash.h"
 
@@ -131,6 +132,9 @@ int main(void)
 #endif
 
 	shamus_game_init(&game, DIFFICULTY);
+#ifdef LP_FULLRUN
+	LP_FullrunReset();
+#endif
 
 	LP_TRACE(4);
 
@@ -166,7 +170,43 @@ int main(void)
 		// pass's real work, so its rate is a real-time rate; counting
 		// this loop's iterations assumed one per field, which composing
 		// and blitting the framebuffer makes false on hardware.
+#ifdef LP_FULLRUN
+		// The whole game from the script (lp_fullrun.c): the elapsed
+		// time 2 ms a call, so at most one tic a call, each with its
+		// own input and entropy -- the run then cannot depend on what
+		// a frame costs. The sound triggers of every tic are kept.
+		(void) in;
+		{
+			unsigned ms = elapsed, sfx = 0;
+
+			tics = 0;
+			while (ms) {
+				unsigned part = ms > LP_CLOCK_TICK_MS
+				              ? LP_CLOCK_TICK_MS : ms;
+				int t;
+
+				ms -= part;
+				t = shamus_game_field(&game, LP_FullrunInput(),
+				                      LP_FullrunEntropy(), part);
+				if (t <= 0)
+					continue;
+				tics += t;
+				sfx |= game.sfx;
+				if (LP_FullrunTic()) {
+					// Over: the title, and the run again.
+					shamus_game_init(&game, DIFFICULTY);
+					LP_FullrunReset();
+					sfx = 0;
+					need_present = 1;
+					break;
+				}
+			}
+			if (tics > 0)
+				game.sfx = sfx;
+		}
+#else
 		tics = shamus_game_field(&game, in, LP_Entropy(), elapsed);
+#endif
 		if (tics > 0) {
 			pending_edges = 0;
 			need_present = 1;

@@ -28,3 +28,4 @@ __pycache__/
 # Host harness binary
 /shamushost
 /shamushost.dSYM/
+/shamusfull

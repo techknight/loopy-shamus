@@ -16,7 +16,7 @@
 CC ?= cc
 BIN = ./shamushost
 
-SRCS = $(wildcard src/*.c) host/main.c
+SRCS = $(wildcard src/*.c) host/main.c host/fullrun.c
 
 CFLAGS  = -O1 -g -std=c99
 CFLAGS += -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion
@@ -71,9 +71,24 @@ check: $(BIN)
 	$(BIN) gate
 	$(BIN) player
 	$(BIN) dirty
+	$(BIN) fullrun-verify
+
+# The FULLRUN=1 cartridge's script: the solver plays the whole game and
+# writes its input to src/fullrun_script.h (host/fullrun.c). Built without
+# the sanitisers and optimised, in a binary of its own: the solver plays
+# some millions of tics. Rerun it whenever fullrun-verify says the script
+# no longer plays the game through -- any change to how the core plays.
+FULLBIN = ./shamusfull
+
+.PHONY: fullrun
+fullrun: $(GEN_HEADERS) $(SRCS) $(HDRS)
+	$(CC) -O2 -std=c99 -Isrc -Ihost -DSHAMUS_HOST $(SRCS) -o $(FULLBIN)
+	$(FULLBIN) fullrun src/fullrun_script.h
+	$(MAKE) -f Makefile.host
+	$(BIN) fullrun-verify
 
 clean:
-	rm -f $(BIN)
+	rm -f $(BIN) $(FULLBIN)
 	rm -rf $(BIN).dSYM
 
 # Golden comparison: the composed frame for every room, fingerprinted. Catches

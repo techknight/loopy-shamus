@@ -811,6 +811,15 @@ by hand (level 1 through to level 2) and 4.3 minutes of the autopilot.
      LoopyMSE's log of the same script (`--vs`). It logs into the same SRAM
      as its own boots; dump after each ROM, or keep the two together under
      ten minutes.
+   - `LoopyShamus-v1.0-fullrun` plays the whole game by itself, level one,
+     level two and the Lair, about 18 minutes at Beginner without a life
+     lost, then goes back to the title and plays it again: the ROM for
+     filming. Its script is the host solver's (`host/fullrun.c`); a
+     profiled build of it under LoopyMSE (0.5.3) was in the solver's room
+     at every one of its windows' ends, so a console plays it the same.
+     In room `$1B` it comes in at y 62-84 and shoots the gate at once, the
+     owner's own way with it, which a simulation of every entry spot found
+     is the one band where a shot gets through.
    - Film the screen at 60 fps and run `tools/motion_metrics.py ticrate` on
      the footage -- the wall-chevron comb survives phone capture (mind
      rolling shutter). Compare against the reference's 12.7-18.2 envelope.
@@ -818,7 +827,8 @@ by hand (level 1 through to level 2) and 4.3 minutes of the autopilot.
 3. Keep every check running as things change: `scripts/check.sh` runs the
    host suites, the golden rooms, a ROM build and the tree guard in one go;
    `make -f Makefile.host check`
-   for the nineteen self-checking commands (now including `dirty`),
+   for the twenty self-checking commands (now including `dirty` and
+   `fullrun-verify`),
    `tools/compare_cells.py` over all 32 rooms, `tools/compare_title.py` over
    the title's pixels, and `make -f Makefile.host golden`.
 
