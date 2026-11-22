@@ -51,8 +51,13 @@
 #ifndef LPSND_BOOM_PROG
 #define LPSND_BOOM_PROG 39   /* the drum kit; the only 16-zone program */
 #endif
+// The pickup is the bass voice in the original (OSC1), so it borrows the
+// music's bass program; the fanfare keeps the brighter one it had.
 #ifndef LPSND_PICKUP_PROG
-#define LPSND_PICKUP_PROG 11
+#define LPSND_PICKUP_PROG 33
+#endif
+#ifndef LPSND_FANFARE_PROG
+#define LPSND_FANFARE_PROG 11
 #endif
 #ifndef LPSND_MELODY_PROG
 #define LPSND_MELODY_PROG 1
@@ -69,10 +74,30 @@
 
 static int sound_ready;
 
-// Mirrors of the original's counters.
-static volatile uint8_t shot_ticks;   /* $9E */
-static volatile uint8_t boom_ticks;   /* $9B */
-static volatile uint8_t pickup_ticks; /* $A1 */
+// Mirrors of the original's counters, in game tics. sub_A6B9, which plays
+// and steps all three, is called once a pass of the game loop ($BA49), so
+// each effect lasts five tics -- about a third of a second on Beginner.
+// They were stepped by the 2 ms clock until 2026-11-21, which cut each to
+// 6-10 ms; the owner heard the pickup as wrong on the console. The main
+// loop steps them now (LP_SoundTics) and the 2 ms tick only plays them, so
+// the main loop is their one writer.
+#define EFFECT_TICS 5
+static volatile uint8_t shot_ticks;   /* $9E, 5 down to 1 */
+static volatile uint8_t boom_ticks;   /* $9B, 3 up to 9: five tics left */
+static volatile uint8_t pickup_ticks; /* $A1, 5 down to 1 */
+
+// The pitches, from the cartridge's oscillator values by
+// tools/extract_music.py's conversion (the one the title theme uses), an
+// octave up: both lie below MIDI 36, where this synth folds a note up an
+// octave itself. Indexed by the counter.
+//
+//   pickup: OSC1 = $B6 + $A1, $BB..$B7 = MIDI 34 34 33 33 33, a low buzz
+//           sagging a semitone
+//   shot:   OSC1 = $96 + 8 * $9E, $BE..$9E = MIDI 35 33 31 29 28, the
+//           falling zap (OSC2 doubles it higher, falling only three
+//           semitones; one channel plays the voice that carries the fall)
+static const uint8_t pickup_note[EFFECT_TICS + 1] = { 0, 45, 45, 45, 46, 46 };
+static const uint8_t shot_note[EFFECT_TICS + 1] = { 0, 40, 41, 43, 45, 47 };
 
 // sub_A4BC's loop writes the RNG to VIC_NOISE and its index to two
 // oscillators, X rising 0..255 -- noise under a rising sweep for the length
@@ -119,24 +144,39 @@ void LP_SoundInit(void)
 
 void LP_SoundShot(void)
 {
-	shot_ticks = 5;    /* $9E = 5 */
+	shot_ticks = EFFECT_TICS;    /* $B27B: $9E = 5 */
 }
 
 // $A1 = 5, raised by sub_B46A and sub_B502 -- both collectables use the same
-// trigger. Like the others this is a counter the tick drains, not a call into
-// the synth: LP_SoundTick owns the MIDI channel.
+// trigger. Like the others this is a counter, not a call into the synth:
+// LP_SoundTick owns the MIDI channel. A key raises nothing: loc_A528 sets
+// its bit and jumps to the repaint, and the original is silent there too.
 void LP_SoundPickup(void)
 {
 	if (!pickup_ticks)
-		pickup_ticks = 5;
+		pickup_ticks = EFFECT_TICS;
 }
 
 void LP_SoundBoom(void)
 {
 	// sub_AC3C sets $9B only if it is already clear, so simultaneous
-	// explosions make one noise rather than seven. Same here.
+	// explosions make one noise rather than seven. Same here. ($9B = 3,
+	// counted up to 9 at a step a tic: five tics of noise.)
 	if (!boom_ticks)
-		boom_ticks = 3;
+		boom_ticks = EFFECT_TICS;
+}
+
+void LP_SoundTics(unsigned tics)
+{
+	// sub_A6B9 plays the value a trigger set before stepping it, at the
+	// end of the same pass; here a value plays across the tic that follows
+	// and is stepped as the next one runs, which sounds each for the same
+	// one tic.
+	uint8_t n = (uint8_t) (tics > EFFECT_TICS ? EFFECT_TICS : tics);
+
+	shot_ticks = (uint8_t) (shot_ticks > n ? shot_ticks - n : 0);
+	boom_ticks = (uint8_t) (boom_ticks > n ? boom_ticks - n : 0);
+	pickup_ticks = (uint8_t) (pickup_ticks > n ? pickup_ticks - n : 0);
 }
 
 void LP_SoundDeath(void)
@@ -216,10 +256,13 @@ static uint8_t music_bass;
 // difficulty is toggled is the original's behaviour, not a bug.
 static uint8_t music_div = 25;
 
+// Every note of the table is struck, a repeat of the one sounding included.
+// The original restarts its volume ramp on each note frame, so two equal
+// pitches in a row are heard as two notes; holding the first through the
+// second merged positions 1 and 2 (both $E4) and the opening phrase played
+// six notes for seven, which the owner heard on the console (2026-11-21).
 static void MusicNote(uint8_t chan, uint8_t *cur, uint8_t want)
 {
-	if (*cur == want)
-		return;
 	if (*cur) {
 		LPS_NoteOff(chan, *cur);
 		*cur = 0;
@@ -351,7 +394,7 @@ static void EffectsTick(void)
 		uint8_t note = (uint8_t)
 		    (base + (((gone >> 4) & 1) ? 7 : 0));
 
-		SetProgram(LPSND_PICKUP_PROG);
+		SetProgram(LPSND_FANFARE_PROG);
 		if (note != cur_note)
 			NoteOn(note);
 		if (--fanfare_ticks == 0)
@@ -376,41 +419,35 @@ static void EffectsTick(void)
 		return;
 	}
 
-	// A pickup outranks both: it is the rarest event of the three and the
-	// one carrying information the player cannot get any other way.
-	if (pickup_ticks) {
-		SetProgram(LPSND_PICKUP_PROG);
-		if (pickup_ticks == 5)
-			NoteOn(SWEEP_TOP);
-		if (--pickup_ticks == 0)
-			NoteOff();
-		return;
-	}
+	// The three short effects only sound here; the main loop steps them
+	// (LP_SoundTics). A note is struck when the pitch or the program
+	// changes, and held while it does not: the original's oscillators
+	// hold a tone from one pass to the next.
+	{
+		uint8_t prog, note;
 
-	// The explosion wins over a shot: it is the rarer event and the one the
-	// player most needs to hear.
-	if (boom_ticks) {
-		SetProgram(LPSND_BOOM_PROG);
-		if (boom_ticks == 3)
-			NoteOn(SWEEP_BOTTOM);
-		if (--boom_ticks == 0)
+		// A pickup outranks both: it is the rarest event of the three
+		// and the one carrying information the player cannot get any
+		// other way. The explosion wins over a shot: it is the rarer
+		// event and the one the player most needs to hear.
+		if (pickup_ticks) {
+			prog = LPSND_PICKUP_PROG;
+			note = pickup_note[pickup_ticks];
+		} else if (boom_ticks) {
+			prog = LPSND_BOOM_PROG;
+			note = SWEEP_BOTTOM;    /* one hit of the drum kit */
+		} else if (shot_ticks) {
+			prog = LPSND_SHOT_PROG;
+			note = shot_note[shot_ticks];
+		} else {
 			NoteOff();
-		return;
-	}
-
-	if (shot_ticks) {
-		// $A6E0 writes a descending pitch as $9E counts down. Five
-		// steps from SWEEP_TOP towards SWEEP_BOTTOM reproduces the
-		// falling zap; the exact interval is not recovered, since the
-		// original's values are VIC oscillator registers and mean
-		// nothing to this synth.
-		uint8_t note = (uint8_t)
-		    (SWEEP_BOTTOM + (shot_ticks *
-		                     (SWEEP_TOP - SWEEP_BOTTOM)) / 5);
-
-		SetProgram(LPSND_SHOT_PROG);
-		NoteOn(note);
-		if (--shot_ticks == 0)
+			return;
+		}
+		if (prog != cur_prog) {
 			NoteOff();
+			SetProgram(prog);
+		}
+		if (note != cur_note)
+			NoteOn(note);
 	}
 }

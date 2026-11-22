@@ -188,6 +188,10 @@ int main(void)
 		// value across idle iterations -- read it only when a tic ran,
 		// or a shot would retrigger every 2 ms until the next tic.
 		if (tics > 0) {
+			// The short effects are timed in tics, as the
+			// original's are: step them before this field's new
+			// ones are raised.
+			LP_SoundTics((unsigned) tics);
 			if (game.sfx & SHAMUS_SFX_FANFARE)
 				LP_SoundFanfare();
 			else if (game.sfx & SHAMUS_SFX_DEATH)

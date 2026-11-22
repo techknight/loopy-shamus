@@ -72,10 +72,11 @@ assumed.
 ## Not done
 
 **Instrument choice.** `LPSND_SHOT_PROG` (80), `LPSND_BOOM_PROG` (39, the drum
-kit), `LPSND_PICKUP_PROG` (11), `LPSND_MELODY_PROG` (1) and `LPSND_BASS_PROG`
-(33) are guesses. The uPD937's preset list is undocumented beyond what
+kit), `LPSND_PICKUP_PROG` (33, the music's bass, since 2026-11-21),
+`LPSND_FANFARE_PROG` (11), `LPSND_MELODY_PROG` (1) and `LPSND_BASS_PROG` (33)
+are guesses. The uPD937's preset list is undocumented beyond what
 `lps_romscan.py` recovered from the wavetable ROM, and nothing in it is
-labelled. They need tuning by ear on a console, and all five are
+labelled. They need tuning by ear on a console, and all six are
 `#ifndef`-guarded so they can be overridden from the make line without editing
 source.
 
@@ -159,11 +160,38 @@ the sequences they accompany:
   on the boom program for the same span (`LP_SoundDeath`).
 - **Level fanfare** (`sub_A760`): three oscillators in contrary motion for
   3.24 s while the bonus counts up. One channel cannot do contrary motion;
-  a rising two-note trill on the pickup program stands in
+  a rising two-note trill on its own program stands in
   (`LP_SoundFanfare`), and it reads as the tally it is.
 
+## The three short effects
+
+`sub_A6B9`, called once a pass of the game loop from `$BA49`, plays and
+steps all three, so they are timed in **game tics**, five each, about a third
+of a second on Beginner:
+
+- **Shot** (`$9E` = 5 at `$B27B`, counted down): `OSC1 = $96 + 8 * $9E` and
+  `OSC2 = $96 + 4 * $9E`, a low falling zap. The port plays OSC1's fall, MIDI
+  35 33 31 29 28, an octave up (below 36 this synth folds the note up itself).
+- **Explosion** (`$9B` = 3 at `$AC4A` if clear, counted up to 9): rising noise
+  with a tone on OSC3. The port holds one hit of the drum kit for the five
+  tics.
+- **Pickup**, an Extra Life or a Mystery (`$A1` = 5, counted down):
+  `OSC1 = $B6 + $A1`, the bass voice, MIDI 34 34 33 33 33: a low buzz sagging
+  a semitone. The port plays it an octave up on the music's bass program. A
+  key makes no sound: `loc_A528` sets its bit and jumps to the repaint,
+  touching no sound register and no trigger.
+
+Until 2026-11-21 the port stepped these by the 2 ms clock, which cut each to
+6-10 ms, and played the pickup three octaves high; on the console the owner
+heard the pickup as wrong. The pitches now come from the cartridge's values
+by `tools/extract_music.py`'s conversion, and the main loop steps them by
+the tics it runs (`LP_SoundTics`).
+
 **Not reproduced: the decay.** The original ramps the VIC's volume register down
-across each note's four ticks. This synth has no volume control worth the name
+across each note's four ticks. (It also restarts the ramp on every note, so
+a pitch repeated is heard twice: the player strikes every note of the table,
+a repeat included, since the owner heard the opening phrase's repeated
+`$E4` merge into one on the console.) This synth has no volume control worth the name
 -- CC 7 is ignored and velocity is binary -- so a note here is a flat gate for
 its length. That is the honest approximation rather than a pretend one.
 

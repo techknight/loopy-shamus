@@ -93,6 +93,11 @@ void LP_SoundShot(void);
 void LP_SoundBoom(void);
 void LP_SoundPickup(void);
 
+// Step the shot, explosion and pickup by `tics` game tics. The original
+// steps them once a pass of its game loop (sub_A6B9 from $BA49), so they
+// are timed in tics, not milliseconds. Call before raising new ones.
+void LP_SoundTics(unsigned tics);
+
 // sub_A4BC's death sound: a noise burst under a rising sweep, as long as the
 // animation itself (~0.9 s).
 void LP_SoundDeath(void);

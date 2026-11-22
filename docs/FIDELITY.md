@@ -744,6 +744,31 @@ there (0.5.3) read back as two boots, every mark in place, `TIC 833`, nothing
 lost, and eight or nine of the eleven bands blitted each frame in play: on
 a console the blit will cost most of what a full screen does.
 
+### The first console logs (2026-11-21)
+
+Two dumps from the owner's console, v1.0 with PROFFINE: 11.5 minutes played
+by hand (level 1 through to level 2) and 4.3 minutes of the autopilot.
+
+- **The clock** found the console and ran on the free-running counter, and
+  the cartridge ran at one wait state. The interrupt itself lost no ticks
+  in this game (runs equal ticks over both sessions), so maniac's loss does
+  not happen here and the counter is a safety net. `TIC` read 837 against
+  834.2 for NTSC fields: the counter and the display agree to 0.36%,
+  presumably the Loopy's own field rate rather than a clock error, since
+  maniac stopwatched this counter at exactly 2.000 MHz.
+- **The cost of a frame** in play on Beginner: update 4.7 ms, compose 3.2,
+  blit 4.1 (about 0.45 ms a band, nine bands a frame), 12 ms of work against
+  some 63 ms between presents at 15.8 tics a second, inside the reference's
+  12.7-18.2. The worst frame of a window averaged 23 ms and reached 42, a
+  room being drawn; 1.7% of frames passed a field. The governor fell behind
+  twice in 11 minutes (two passes ran two tics) and never reached its cap.
+  Changed-columns blitting would save little of 4 ms and is not worth doing.
+- **The owner's notes:** splash, picture, speed, the title's difficulty and
+  tempo, and firing all good. Two sound faults, fixed the same day: a
+  repeated note of the theme merged into one (see docs/AUDIO.md), and the
+  pickup was three octaves high and 10 ms long -- the shot, explosion and
+  pickup had been stepped by the 2 ms clock instead of once a game tic.
+
 ## Priority
 
 1. **A pass on real hardware** -- still the only oracle for timing. The
