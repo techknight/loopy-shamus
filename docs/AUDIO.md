@@ -102,15 +102,23 @@ recorded straight out of VICE --
 **without** `-warp`, which suppresses sound entirely and leaves a 44-byte WAV
 header and nothing else -- the fundamentals measured by autocorrelation, and
 the OSC1 base fitted by least squares across the three voices at their octave
-spacing. The fit came out at 4093 Hz against the arithmetic's 3995: 2.4%, about
-a third of a semitone, which is as much as that method deserves on a two-voice
-square-wave mix.
+spacing. The fit came out at 4093 Hz against the arithmetic's 3995: 2.4%
+sharp, about 0.42 of a semitone.
 
-So the arithmetic is what the port uses and the recording is corroboration.
-
-The real check is that the result is *music*. The melody comes out
-D4 D4 C#4 B3 C#4 D4 D#4 over a D2 F2 G2 G2 A2 D2 bass, and it repeats. A wrong
-constant does not give a scale.
+For a while that was put down to the method's accuracy and the arithmetic
+was used, with the recording as corroboration. It was the wrong call, and
+the owner heard it on a console (2026-11-21) as a theme that sounded
+discordant. The VIC's register steps are coarse here, about 0.6 of a
+semitone apart, and several of the song's values sit within a few hundredths
+of a half semitone, so the constant decides which semitone they round to. On
+the arithmetic, a whole-tone step in the opening phrase came out a semitone,
+and a melody note sat an augmented fifth over its bass where the recording
+has a sixth. The single shift that puts the song's 19 distinct pitches
+nearest the semitone grid is +0.47 of a semitone, and it rounds every note
+exactly as the recording's +0.42 does: each distinct register value to its
+own semitone, in order. So the port now uses the recording's constant
+(`RECORDED_TUNING` in `tools/extract_music.py`). The pickup and the shot,
+converted the same way, moved with it.
 
 ## Music
 
@@ -120,8 +128,17 @@ data.
 
 `platform/lp_sound.c` plays it: melody on MIDI channel 0, bass on channel 1,
 effects still on 2 as the retail census recommends. The player follows
-`sub_AAA5` -- four ticks a note, eight at positions `$1B`, `$20` and `$25`, 188
-ticks to the loop.
+`sub_AAA5` -- three ticks a note, seven at positions `$1B`, `$20` and `$25`, 144
+ticks to the loop. The melody is played in octaves, as OSC2 and OSC3 both take
+byte 0 and OSC3 runs an octave higher.
+
+The note lengths were read as four and eight until 2026-11-21, when the owner
+heard the theme as slow on a console. The test is `$82 & 3` (`& 7` for the
+held notes), but the note frame sets `$82` to 1, not 0, so it comes round
+after three passes. A VICE trace of the player -- `$AAA5` once a tick, `$AAC2`
+once a note, the absolute cycle counter on each -- counts 230 notes of three
+ticks and 15 of seven, 144 ticks to the loop, at both Beginner and Expert. A
+note at Beginner is 150 ms.
 
 **Its tempo follows the speed setting**, because in the original it cannot do
 anything else: `sub_AAA5` calls `sub_AB08` on a note frame and jumps to
@@ -141,9 +158,10 @@ second (`tools/vice_ticrate.py --title-only`, and the same figures read off
 the reference playthrough's title segment by `tools/motion_metrics.py`). The
 tempo jumping stepwise as the difficulty is toggled is the original's
 behaviour, not an artifact. An earlier reading of the title WAV -- one note
-per 0.1447 s, taken as 27.6 ticks/s -- does not sit on that grid and was a
-misreading; it is also what the *game* speed table was wrongly built from,
-for which see docs/FIDELITY.md.
+per 0.1447 s, taken as 27.6 ticks/s -- does not sit on that grid; it is also
+what the *game* speed table was wrongly built from, for which see
+docs/FIDELITY.md. Its note length was right all along (the trace's 150 ms);
+what was wrong was taking a note for four ticks.
 
 `lp_main.c` starts it on `SHAMUS_STATE_TITLE` and stops it otherwise, which is
 where the original plays it: `sub_AAA5` is called from the title loop at `$A970`
@@ -171,13 +189,13 @@ of a second on Beginner:
 
 - **Shot** (`$9E` = 5 at `$B27B`, counted down): `OSC1 = $96 + 8 * $9E` and
   `OSC2 = $96 + 4 * $9E`, a low falling zap. The port plays OSC1's fall, MIDI
-  35 33 31 29 28, an octave up (below 36 this synth folds the note up itself).
+  35 33 31 30 28, an octave up (below 36 this synth folds the note up itself).
 - **Explosion** (`$9B` = 3 at `$AC4A` if clear, counted up to 9): rising noise
   with a tone on OSC3. The port holds one hit of the drum kit for the five
   tics.
 - **Pickup**, an Extra Life or a Mystery (`$A1` = 5, counted down):
-  `OSC1 = $B6 + $A1`, the bass voice, MIDI 34 34 33 33 33: a low buzz sagging
-  a semitone. The port plays it an octave up on the music's bass program. A
+  `OSC1 = $B6 + $A1`, the bass voice, MIDI 34 34 34 34 33: a low buzz sagging
+  a semitone at the end. The port plays it an octave up on the music's bass program. A
   key makes no sound: `loc_A528` sets its bit and jumps to the repaint,
   touching no sound register and no trigger.
 
@@ -188,7 +206,7 @@ by `tools/extract_music.py`'s conversion, and the main loop steps them by
 the tics it runs (`LP_SoundTics`).
 
 **Not reproduced: the decay.** The original ramps the VIC's volume register down
-across each note's four ticks. (It also restarts the ramp on every note, so
+across each note's ticks. (It also restarts the ramp on every note, so
 a pitch repeated is heard twice: the player strikes every note of the table,
 a repeat included, since the owner heard the opening phrase's repeated
 `$E4` merge into one on the console.) This synth has no volume control worth the name

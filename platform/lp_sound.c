@@ -87,17 +87,17 @@ static volatile uint8_t boom_ticks;   /* $9B, 3 up to 9: five tics left */
 static volatile uint8_t pickup_ticks; /* $A1, 5 down to 1 */
 
 // The pitches, from the cartridge's oscillator values by
-// tools/extract_music.py's conversion (the one the title theme uses), an
-// octave up: both lie below MIDI 36, where this synth folds a note up an
-// octave itself. Indexed by the counter.
+// tools/extract_music.py's conversion at its recorded tuning (the one the
+// title theme uses), an octave up: both lie below MIDI 36, where this synth
+// folds a note up an octave itself. Indexed by the counter.
 //
-//   pickup: OSC1 = $B6 + $A1, $BB..$B7 = MIDI 34 34 33 33 33, a low buzz
-//           sagging a semitone
-//   shot:   OSC1 = $96 + 8 * $9E, $BE..$9E = MIDI 35 33 31 29 28, the
-//           falling zap (OSC2 doubles it higher, falling only three
+//   pickup: OSC1 = $B6 + $A1, $BB..$B7 = MIDI 34 34 34 34 33, a low buzz
+//           sagging a semitone at the end
+//   shot:   OSC1 = $96 + 8 * $9E, $BE..$9E = MIDI 35 33 31 30 28, the
+//           falling zap (OSC2 doubles it higher, falling only two
 //           semitones; one channel plays the voice that carries the fall)
-static const uint8_t pickup_note[EFFECT_TICS + 1] = { 0, 45, 45, 45, 46, 46 };
-static const uint8_t shot_note[EFFECT_TICS + 1] = { 0, 40, 41, 43, 45, 47 };
+static const uint8_t pickup_note[EFFECT_TICS + 1] = { 0, 45, 46, 46, 46, 46 };
+static const uint8_t shot_note[EFFECT_TICS + 1] = { 0, 40, 42, 43, 45, 47 };
 
 // sub_A4BC's loop writes the RNG to VIC_NOISE and its index to two
 // oscillators, X rising 0..255 -- noise under a rising sweep for the length
@@ -221,15 +221,22 @@ static void NoteOn(uint8_t note)
 //
 // sub_AAA5 is the original's player, called once a frame from the title loop
 // at $A970. It walks the 44-note table at $A706 with $9F as the position,
-// holding each note four ticks -- eight at positions $1B, $20 and $25 -- and
-// starting over at the end, 188 ticks to the loop.
+// holding each note three ticks -- seven at positions $1B, $20 and $25 -- and
+// starting over at the end, 144 ticks to the loop. (Four and eight, 188,
+// until 2026-11-21: the note frame sets $82 to 1, so its & 3 test comes round
+// after three passes. A VICE trace of the player settled it; the owner had
+// heard the theme as slow on the console.)
 //
 // The pitches come from src/shamus_music.h as MIDI notes; see
 // tools/extract_music.py for the constant that converts a VIC oscillator value
 // into a frequency and how it was pinned against a recording.
 //
+// Byte 0 goes to OSC3 as well as OSC2, and OSC3 runs at twice OSC2's rate, so
+// the melody sounds in octaves on the VIC. The melody channel plays both
+// (program 1 has six notes of polyphony on channel 0).
+//
 // What is *not* reproduced is the original's decay: it ramps the VIC's volume
-// register down across a note's four ticks, and this synth has no volume
+// register down across a note's ticks, and this synth has no volume
 // control worth the name -- CC 7 is ignored, velocity is binary. A note here
 // is a flat gate for the note's length, which is the honest approximation
 // rather than a pretend one.
@@ -237,8 +244,9 @@ static void NoteOn(uint8_t note)
 static volatile int music_on;
 static uint16_t music_pos;      /* $9F */
 static uint16_t music_ticks;    /* ticks left on the current note */
-static uint8_t music_melody;    /* sounding notes, 0 for none */
-static uint8_t music_bass;
+static uint8_t music_melody;    /* sounding notes, 0 for none: OSC2 */
+static uint8_t music_octave;    /* OSC3, the melody an octave up */
+static uint8_t music_bass;      /* OSC1 */
 
 // The tempo follows the speed setting, because in the original it cannot do
 // anything else: sub_AAA5 calls sub_AB08 on a note frame and jumps to
@@ -299,7 +307,7 @@ void LP_MusicStop(void)
 
 	// Called every iteration of the main loop outside the title, so the
 	// common case must cost nothing.
-	if (!music_on && !music_melody && !music_bass)
+	if (!music_on && !music_melody && !music_octave && !music_bass)
 		return;
 
 	// The one place the main line calls into the sound driver; everything
@@ -309,6 +317,7 @@ void LP_MusicStop(void)
 	sr = LP_IrqBlock();
 	music_on = 0;
 	MusicNote(MUSIC_MELODY_CHANNEL, &music_melody, 0);
+	MusicNote(MUSIC_MELODY_CHANNEL, &music_octave, 0);
 	MusicNote(MUSIC_BASS_CHANNEL, &music_bass, 0);
 	LP_IrqRestore(sr);
 }
@@ -335,6 +344,8 @@ static void MusicTick(void)
 
 	n = &shamus_music[music_pos];
 	MusicNote(MUSIC_MELODY_CHANNEL, &music_melody, n->melody);
+	MusicNote(MUSIC_MELODY_CHANNEL, &music_octave,
+	          (uint8_t) (n->melody ? n->melody + 12 : 0));
 	MusicNote(MUSIC_BASS_CHANNEL, &music_bass, n->bass);
 
 	music_ticks = SHAMUS_MUSIC_TICKS_SHORT - 1;

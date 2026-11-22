@@ -19,8 +19,13 @@ The player, reconstructed from $AAA5-$AB05:
 
     $FF in byte 0 ends the song; the player resets $9F to 0, so it loops
 
-    note length is normally 4 ticks ($82 & 3), but positions $1B, $20 and
-    $25 are held for 8 ($82 & 7) -- three deliberately longer notes
+    note length is normally 3 ticks, and 7 at positions $1B, $20 and $25 --
+    three deliberately longer notes. The test is $82 & 3 (& 7 for those), but
+    the note frame sets $82 to 1, not 0, so the mask comes round after three
+    passes, not four. Read as 4 and 8 until 2026-11-21, which played the theme
+    at three quarters of its speed; a VICE trace of sub_AAA5 ($AAA5 once a
+    tick, $AAC2 once a note) counts 230 notes of 3 ticks and 15 of 7, 144
+    ticks to the loop, at every speed setting
 
 Pitch: the VIC's oscillators divide a fixed clock, so frequency goes as
 1/(256-value) and the four voices sit an octave apart:
@@ -40,13 +45,21 @@ seconds of the title theme were recorded out of VICE
 (without `-warp`, which suppresses sound), the fundamentals measured by
 autocorrelation, and the OSC1 base fitted by least squares over the three
 voices at their octave spacing. The fit came out at 4093 Hz against the
-arithmetic's 3995 -- 2.4%, about a third of a semitone, which is the accuracy
-that method deserves on a two-voice square-wave mix. So the arithmetic is what
-is used and the recording is corroboration, not the source.
+arithmetic's 3995 -- 2.4% sharp, about 0.42 of a semitone.
 
-The result reads as music, which is the real check: the melody is
-D4 D4 C#4 B3 C#4 D4 D#4 over a D2 F2 G2 G2 A2 D2 bass, and it repeats. A wrong
-constant gives a scale that is not one.
+That difference was first put down to the method's accuracy, and the
+arithmetic used. It matters more than that: the VIC's register steps are
+coarse up here (adjacent values sit about 0.6 of a semitone apart) and several
+of the song's values land within a few hundredths of a half semitone, so the
+constant decides which semitone they round to. On the arithmetic's constant
+the rounding came out wrong in ways the owner heard on a console as discord
+(2026-11-21): a whole-tone step played as a semitone, and a melody note an
+augmented fifth over its bass where the recording has a sixth. The best single
+shift for the song's 19 distinct pitches, the one that puts them nearest the
+semitone grid, is +0.47 of a semitone, and it rounds every note exactly as
+the recording's +0.42 does -- each distinct register value to a semitone of
+its own, in order. Two independent readings agreeing, the recording's
+constant is the one used (RECORDED_TUNING below).
 
 Usage:
     python3 tools/extract_music.py                # transcription
@@ -66,8 +79,8 @@ END_MARKER = 0xFF
 # Positions the player holds for 8 ticks instead of 4 (from $AAA5-$AAB1).
 LONG_NOTES = {0x1B, 0x20, 0x25}
 
-TICKS_SHORT = 4
-TICKS_LONG = 8
+TICKS_SHORT = 3
+TICKS_LONG = 7
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
@@ -90,6 +103,10 @@ def read_song(rom):
 PHI2 = 1022727.0            # NTSC VIC-20 phi2
 SUBDIV = {1: 256, 2: 128, 3: 64, 4: 32}
 
+# The VICE recording's OSC1 base over the arithmetic's: the real voices sound
+# this much sharp of phi2 / (subdivider * divisor). See the docstring.
+RECORDED_TUNING = 4093.0 / 3995.0
+
 
 def voice_hz(value, osc):
     """Absolute frequency of an oscillator register value, in Hz.
@@ -106,17 +123,18 @@ def voice_hz(value, osc):
 
 
 def midi_note(value, osc):
-    """Nearest MIDI note, or 0 for a rest.
+    """Nearest MIDI note, or 0 for a rest, at the recorded tuning.
 
     Rounded to the semitone: the VIC's divider is coarse down here and most of
     these notes sit a fifth of a semitone or so off equal temperament, which is
     the original's tuning and not something to preserve on a synth that can
-    only play semitones anyway.
+    only play semitones anyway. Which semitone is the question the tuning
+    constant answers; see the docstring.
     """
     f = voice_hz(value, osc)
     if f is None:
         return 0
-    return int(round(69 + 12 * math.log2(f / 440.0)))
+    return int(round(69 + 12 * math.log2(f * RECORDED_TUNING / 440.0)))
 
 
 def pitch_ratio(value):
@@ -203,13 +221,15 @@ def emit_c(rom):
     print("//")
     print("//     f = phi2 / (subdivider * (128 - (value & 127)))")
     print("//")
-    print("// with phi2 = %d and subdividers %d and %d for OSC1 and OSC2."
+    print("// with phi2 = %d and subdividers %d and %d for OSC1 and OSC2,"
           % (int(PHI2), SUBDIV[1], SUBDIV[2]))
+    print("// taken %.1f%% sharp as a VICE recording of the theme measured."
+          % ((RECORDED_TUNING - 1) * 100))
     print("// See tools/extract_music.py for how that constant was pinned.")
     print("//")
     print("// Byte 0 drives OSC2 *and* OSC3, an octave apart, so the melody")
-    print("// sounds doubled on the VIC. Only the OSC2 note is emitted; a")
-    print("// backend with voices to spare can add one an octave up.")
+    print("// sounds doubled on the VIC. Only the OSC2 note is emitted; the")
+    print("// player adds the one an octave up.")
     print()
     print("#ifndef __SHAMUS_MUSIC_H__")
     print("#define __SHAMUS_MUSIC_H__")
