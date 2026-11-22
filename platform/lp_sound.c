@@ -221,11 +221,13 @@ static void NoteOn(uint8_t note)
 //
 // sub_AAA5 is the original's player, called once a frame from the title loop
 // at $A970. It walks the 44-note table at $A706 with $9F as the position,
-// holding each note three ticks -- seven at positions $1B, $20 and $25 -- and
+// holding each note three ticks -- seven at positions $1A, $1F and $24 -- and
 // starting over at the end, 144 ticks to the loop. (Four and eight, 188,
 // until 2026-11-21: the note frame sets $82 to 1, so its & 3 test comes round
-// after three passes. A VICE trace of the player settled it; the owner had
-// heard the theme as slow on the console.)
+// after three passes. And the held notes were taken as $1B, $20 and $25, the
+// values the code compares $9F with, until 2026-11-22: $9F already points
+// past the sounding note. VICE traces of the player settled both; the owner
+// heard each on the console.)
 //
 // The pitches come from src/shamus_music.h as MIDI notes; see
 // tools/extract_music.py for the constant that converts a VIC oscillator value

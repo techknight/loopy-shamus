@@ -19,13 +19,20 @@ The player, reconstructed from $AAA5-$AB05:
 
     $FF in byte 0 ends the song; the player resets $9F to 0, so it loops
 
-    note length is normally 3 ticks, and 7 at positions $1B, $20 and $25 --
+    note length is normally 3 ticks, and 7 at positions $1A, $1F and $24 --
     three deliberately longer notes. The test is $82 & 3 (& 7 for those), but
     the note frame sets $82 to 1, not 0, so the mask comes round after three
     passes, not four. Read as 4 and 8 until 2026-11-21, which played the theme
     at three quarters of its speed; a VICE trace of sub_AAA5 ($AAA5 once a
     tick, $AAC2 once a note) counts 230 notes of 3 ticks and 15 of 7, 144
     ticks to the loop, at every speed setting
+
+    which notes are held: the code compares $9F with $1B, $20 and $25, but
+    $9F was incremented when the sounding note started, so it names the note
+    after it -- the held ones are $1A, $1F and $24. Taken for $1B, $20 and
+    $25 until 2026-11-22, when the owner heard the second part's rhythm as
+    wrong; a trace of $AAC7 (A = $9F on each note frame) against the ticks
+    between note frames shows exactly those three at 7 ticks
 
 Pitch: the VIC's oscillators divide a fixed clock, so frequency goes as
 1/(256-value) and the four voices sit an octave apart:
@@ -76,8 +83,9 @@ SONG_ADDR = 0xA706
 SONG_MAX = 0xA760   # exclusive; the terminator is inside this
 END_MARKER = 0xFF
 
-# Positions the player holds for 8 ticks instead of 4 (from $AAA5-$AAB1).
-LONG_NOTES = {0x1B, 0x20, 0x25}
+# Positions the player holds for 7 ticks instead of 3. $AAA5-$AAB1 compares
+# $9F with $1B, $20 and $25 -- one past the sounding note, so these.
+LONG_NOTES = {0x1A, 0x1F, 0x24}
 
 TICKS_SHORT = 3
 TICKS_LONG = 7

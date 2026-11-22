@@ -172,14 +172,17 @@ them straight to the VIC's oscillators.
     $FF in byte 0 ends the song; the player resets $9F, so it loops
 
 Volume is slammed to `$0F` when a note starts and decremented on every tick
-after, giving a decay envelope rather than a flat gate. Notes are 4 ticks,
-except positions `$1B`, `$20` and `$25`, which are held for 8.
+after, giving a decay envelope rather than a flat gate. Notes are 3 ticks,
+except positions `$1A`, `$1F` and `$24`, which are held for 7. (The code reads
+as 4 and 8 at `$1B`, `$20` and `$25`; it sets `$82` to 1 on a note frame and
+tests `$9F` after it has moved on, and VICE traces of the player confirm the
+3, the 7 and the positions. See docs/AUDIO.md.)
 
-44 notes, 188 ticks per loop, two voices. `tools/extract_music.py` transcribes
+44 notes, 144 ticks per loop, two voices. `tools/extract_music.py` transcribes
 it; the recovered intervals land within ±0.36 semitones of equal temperament,
 which is a good independent check on the pitch model (VIC frequency goes as
-1/(256-value)). The absolute tuning constant is deliberately not asserted --
-that wants a capture from VICE rather than arithmetic.
+1/(256-value)). The absolute tuning is taken from a VICE recording of the
+theme, 2.4% sharp of the arithmetic; docs/AUDIO.md says why it matters.
 
 ## Rooms are generated, not stored
 

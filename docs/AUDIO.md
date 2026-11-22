@@ -128,8 +128,13 @@ data.
 
 `platform/lp_sound.c` plays it: melody on MIDI channel 0, bass on channel 1,
 effects still on 2 as the retail census recommends. The player follows
-`sub_AAA5` -- three ticks a note, seven at positions `$1B`, `$20` and `$25`, 144
-ticks to the loop. The melody is played in octaves, as OSC2 and OSC3 both take
+`sub_AAA5` -- three ticks a note, seven at positions `$1A`, `$1F` and `$24`, 144
+ticks to the loop. (The code compares `$9F` with `$1B`, `$20` and `$25`, but
+`$9F` has already moved past the sounding note, so it is the note before each
+that is held. Taken the other way until 2026-11-22, when the owner heard the
+second part's rhythm as off; a trace of `$AAC7`, where A holds `$9F` on each
+note frame, against the ticks between note frames shows exactly those three
+at seven.) The melody is played in octaves, as OSC2 and OSC3 both take
 byte 0 and OSC3 runs an octave higher.
 
 The note lengths were read as four and eight until 2026-11-21, when the owner
