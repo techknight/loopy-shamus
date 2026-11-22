@@ -92,11 +92,14 @@ static volatile uint8_t pickup_ticks; /* $A1, 5 down to 1 */
 // folds a note up an octave itself. Indexed by the counter.
 //
 //   pickup: OSC1 = $B6 + $A1, $BB..$B7 = MIDI 34 34 34 34 33, a low buzz
-//           sagging a semitone at the end
+//           whose whole slide is under a semitone, so the ear takes it
+//           for one note; rounded, its last step became a second note
+//           struck, which the owner heard on the console (2026-11-22).
+//           One note, held for the five tics.
 //   shot:   OSC1 = $96 + 8 * $9E, $BE..$9E = MIDI 35 33 31 30 28, the
 //           falling zap (OSC2 doubles it higher, falling only two
 //           semitones; one channel plays the voice that carries the fall)
-static const uint8_t pickup_note[EFFECT_TICS + 1] = { 0, 45, 46, 46, 46, 46 };
+static const uint8_t pickup_note[EFFECT_TICS + 1] = { 0, 46, 46, 46, 46, 46 };
 static const uint8_t shot_note[EFFECT_TICS + 1] = { 0, 40, 42, 43, 45, 47 };
 
 // sub_A4BC's loop writes the RNG to VIC_NOISE and its index to two

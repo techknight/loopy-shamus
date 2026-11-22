@@ -199,8 +199,11 @@ of a second on Beginner:
   with a tone on OSC3. The port holds one hit of the drum kit for the five
   tics.
 - **Pickup**, an Extra Life or a Mystery (`$A1` = 5, counted down):
-  `OSC1 = $B6 + $A1`, the bass voice, MIDI 34 34 34 34 33: a low buzz sagging
-  a semitone at the end. The port plays it an octave up on the music's bass program. A
+  `OSC1 = $B6 + $A1`, the bass voice, MIDI 34 34 34 34 33 when rounded: a
+  low buzz whose whole slide is under a semitone, heard as one note. The port
+  plays one note, an octave up on the music's bass program, for the five tics;
+  following the rounding struck a second note at the end, which the owner
+  heard as two (2026-11-22). A
   key makes no sound: `loc_A528` sets its bit and jumps to the repaint,
   touching no sound register and no trigger.
 
