@@ -33,6 +33,7 @@
 #include "lp_platform_shamus.h"
 #include "vic_palette.h"
 #include "shamus.h"
+#include "shamus_font.h"
 
 // The framebuffer is the full 256 pixels wide even though the playfield is
 // only 176, because BM_MODE_8BPP_SHARED presents bitmap VRAM as a fixed
@@ -258,9 +259,9 @@ void LP_VideoCompose(shamus_vic_t *vic)
 }
 
 #ifdef LP_PROFILE
-#include "shamus_font.h"
-
 // Text in the picture's border, for the profiler's readout (lp_profile.c).
+// (shamus_font.h is indexed by VIC screen code, which is ASCII for capitals,
+// digits and punctuation; lower case is $01-$1A, see TitleHintDraw.)
 // Opaque: each glyph replaces what was there, so a value can be redrawn in
 // place. x and y are framebuffer coordinates, and x must stay out of the
 // playfield (PLAYFIELD_X to PLAYFIELD_X + 175), which the composer owns.
@@ -295,6 +296,59 @@ void LP_VideoBorderText(int x, int y, const char *s)
 // Setup and present
 // --------------------------------------------------------------------------
 
+// The title's control hint, "A:Start      D:Difficulty", under the
+// playfield on the title only. The original has nothing there -- its title
+// is driven from the VIC-20's own keys -- and a Loopy owner has no way to
+// know which of the pad's buttons start the game or step the difficulty.
+//
+// It is a second bitmap window, BM1, over VRAM rows below the two pages: the
+// 8bpp shared mode is one 256 x 512 canvas and the pages take 352 rows of
+// it. Drawn once at boot, so it costs no compose and no blit, and the
+// playfield stays the original's to the pixel. Its row of the screen, 204,
+// is four rows under the playfield and sixteen above the bottom, clear of a
+// CRT's overscan.
+#define HINT_TEXT "A:Start      D:Difficulty"
+#define HINT_VRAM_ROW (2 * FB_H)
+#define HINT_SCREEN_Y 204
+#define HINT_ROWS SHAMUS_FONT_ROWS
+#define HINT_COLOUR 3           /* cyan */
+
+static uint8_t hint_want, hint_on;
+
+static void TitleHintDraw(void)
+{
+	static const char text[] = HINT_TEXT;
+	uint8_t row[FB_W];
+	int x0 = (FB_W - (int) (sizeof text - 1) * 8) / 2;
+	int y, x, b;
+	unsigned i;
+
+	for (y = 0; y < HINT_ROWS; ++y) {
+		memset(row, 0, sizeof row);
+		for (i = 0; i < sizeof text - 1; ++i) {
+			uint8_t c = (uint8_t) text[i];
+			uint8_t bits;
+
+			// The VIC bank's lower case is screen codes $01-$1A.
+			if (c >= 'a' && c <= 'z')
+				c = (uint8_t) (c - 0x60);
+			bits = shamus_font[c & 0x7F][y];
+			for (b = 0; b < 8; ++b)
+				if (bits & (0x80 >> b))
+					row[x0 + (int) i * 8 + b] = HINT_COLOUR;
+		}
+		// Words, high byte the left pixel, as the blit lays them.
+		for (x = 0; x < FB_W; x += 2)
+			VDP.BITMAP_VRAM[((HINT_VRAM_ROW + y) * FB_W + x) / 2] =
+			    (uint16_t) ((row[x] << 8) | row[x + 1]);
+	}
+}
+
+void LP_VideoTitleHint(int on)
+{
+	hint_want = (uint8_t) (on != 0);
+}
+
 // The layer setup. Every one of these is written explicitly rather than
 // inherited from whatever the BIOS left behind: inheriting them renders
 // correctly on one machine and not on another.
@@ -326,6 +380,13 @@ static void ProgramLayers(void)
 	VDP.BM_SCREENY[0] = PLAYFIELD_Y;
 	VDP.BM_WIDTH[0]  = FB_W - 1;
 	VDP.BM_HEIGHT[0] = FB_H - 1;
+	// The title's hint, BM1: its rows of VRAM, its row of the screen.
+	VDP.BM_SCROLLX[1] = 0;
+	VDP.BM_SCROLLY[1] = HINT_VRAM_ROW;
+	VDP.BM_SCREENX[1] = 0;
+	VDP.BM_SCREENY[1] = HINT_SCREEN_Y;
+	VDP.BM_WIDTH[1]  = FB_W - 1;
+	VDP.BM_HEIGHT[1] = HINT_ROWS - 1;
 	VDP.BM_CTRL   = BM_MODE_8BPP_SHARED;
 	// Bit 0 of the bitmap memory control register: the VDP holds the CPU's
 	// wait a cycle shorter on every bitmap access. Measured on a console
@@ -340,7 +401,8 @@ static void ProgramLayers(void)
 	               | PRIORITY_BM_A | PRIORITY_BG0_A | PRIORITY_OBJ0_A;
 	VDP.LAYER_CTRL = LAYER_SCREEN(LAYER_SCREEN_A, LAYER_SCREEN_A,
 	                              LAYER_SCREEN_A, LAYER_SCREEN_A)
-	               | LAYER_ENABLE_BM0;
+	               | LAYER_ENABLE_BM0
+	               | (hint_on ? LAYER_ENABLE_BM1 : 0);
 }
 
 void LP_VideoInit(void)
@@ -370,6 +432,7 @@ void LP_VideoInit(void)
 	bios_vdpMode(CONTROL_MODE_GAMEPAD, VIDEO_HEIGHT_224P);
 
 	ProgramLayers();
+	TitleHintDraw();
 
 	LP_TRACE(0x13);
 }
@@ -436,6 +499,14 @@ void LP_VideoFlip(void)
 	if (stage_restore) {
 		PaletteInit();
 		stage_restore = 0;
+	}
+
+	// The title's hint window, on or off in the blank.
+	if (hint_want != hint_on) {
+		hint_on = hint_want;
+		VDP.LAYER_CTRL = (uint16_t) (hint_on
+		    ? (VDP.LAYER_CTRL | LAYER_ENABLE_BM1)
+		    : (VDP.LAYER_CTRL & ~LAYER_ENABLE_BM1));
 	}
 
 	// The flip: one 16-bit store. The VDP re-reads BM_SCROLLY every

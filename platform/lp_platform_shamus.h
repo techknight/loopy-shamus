@@ -54,6 +54,10 @@ void LP_VideoStagePalette(const uint16_t *pal, unsigned n);
 // Mark the whole framebuffer as needing to reach both pages.
 void LP_VideoTouchAll(void);
 
+// The title's control hint under the playfield ("A:Start  D:Difficulty"),
+// shown or hidden at the next LP_VideoFlip. See lp_video.c.
+void LP_VideoTitleHint(int on);
+
 // PROFILE=1 builds only: opaque text in the picture's border, for the
 // profiler's readout. Framebuffer coordinates; keep x out of the playfield.
 void LP_VideoBorderText(int x, int y, const char *s);

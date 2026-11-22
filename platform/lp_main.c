@@ -223,6 +223,8 @@ int main(void)
 			LP_MusicStart(game.selected);
 		else
 			LP_MusicStop();
+		// And the port's own line under it, naming the pad's buttons.
+		LP_VideoTitleHint(game.state == SHAMUS_STATE_TITLE);
 
 		// sfx accumulates what the field's tics raised and holds its
 		// value across idle iterations -- read it only when a tic ran,
