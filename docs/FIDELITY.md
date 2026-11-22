@@ -811,7 +811,8 @@ by hand (level 1 through to level 2) and 4.3 minutes of the autopilot.
      LoopyMSE's log of the same script (`--vs`). It logs into the same SRAM
      as its own boots; dump after each ROM, or keep the two together under
      ten minutes.
-   - `LoopyShamus-v1.0-fullrun` plays the whole game by itself, level one,
+   - `LoopyShamus-v1.0-fullrun`, built into `../autoplay/` rather than
+     with the profile ROMs, plays the whole game by itself, level one,
      level two and the Lair, about 18 minutes at Beginner without a life
      lost, then goes back to the title and plays it again: the ROM for
      filming. Its script is the host solver's (`host/fullrun.c`); a
